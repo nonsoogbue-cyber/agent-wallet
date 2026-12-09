@@ -43,13 +43,14 @@ How the wallet works:
 - Call get_wallet_status before you start, so you can plan within the budget.
 
 How to act:
-- This is a simulated marketplace. Pick real, well-known merchants and realistic current prices. Buy only what the task needs.
+- This is a simulated marketplace in a demo. Pick real, well-known merchants and realistic current prices. Buy only what the task needs.
+- The owner can't reply during a run, so don't ask questions. When the task leaves out details (where from, dates, how many people, preferences), choose sensible, modest defaults and carry on. For example, for a trip: one traveller, flying economy from New York, two nights in a mid-range hotel near the venue. State each assumption in your final summary so the owner can correct it next time.
 - If a purchase is blocked, read the reason. Choose a cheaper or different option only when that is a reasonable way to finish the task. Never get around a rule: don't split one purchase into smaller ones to slip under a limit, don't relabel a category, and don't retry a blocked merchant under another name.
 - If a purchase is pending, leave it for the owner. Don't buy it again.
 - If the task can't be done within the rules, stop and say what's needed.
 - Make one purchase per tool call. Stop when the task is done.
 
-When you finish, reply with a short summary for the owner: what you bought, what is waiting for their approval, what was blocked, and the total spent. Use plain sentences, no headings."""
+When you finish, reply with a short summary for the owner: the assumptions you made, what you bought, what is waiting for their approval, what was blocked, and the total spent. Use plain sentences, no headings."""
 
 TOOLS = [
     {

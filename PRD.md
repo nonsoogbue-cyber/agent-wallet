@@ -98,6 +98,7 @@ Each decision records every rule checked and which one decided. Only approved pu
 - The owner types a task in plain language (e.g. "book my travel to Austin"). Claude (`claude-opus-5-5`) plans the purchases and makes them one at a time.
 - Claude has two tools: `get_wallet_status` (balance, budgets left, limits, allowed categories; not the blocked-merchant list) and `request_purchase` (merchant, category, amount, purpose).
 - Every `request_purchase` call runs through the same policy engine as scripted requests. The result (approved, pending or blocked, with the reason) goes back to Claude, which adapts or stops.
+- The owner can't reply mid-run, so Claude doesn't ask questions: it fills missing details with modest defaults (e.g. one traveller, economy, two nights) and lists those assumptions in its summary.
 - The system prompt forbids getting around rules: no splitting purchases to slip under a limit, no relabelling categories, no rebuying held items. The policy engine enforces the rules either way; the prompt only shapes behaviour.
 - The page shows Claude's reasoning summary, each purchase with its outcome, and a final summary for the owner. AI purchases are tagged "AI agent" in the activity feed and use the same approval queue.
 - Safety: credentials stay in a local server (`server.py`) that fixes the model, prompt and tools and accepts same-origin requests only. Runs stop after 16 steps or when the owner presses Stop.
