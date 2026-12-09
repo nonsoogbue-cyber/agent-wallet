@@ -130,6 +130,31 @@
         </form>
       </section>
 
+      <section class="card" aria-labelledby="ai-h" id="ai-card">
+        <div class="card-head">
+          <h2 id="ai-h">AI agent <span class="model-pill" id="ai-model">Claude</span></h2>
+          <span class="agent-status" id="ai-status"><span class="dot"></span>Checking…</span>
+        </div>
+        <p class="muted">Give Claude a task. It plans and shops on its own, and every purchase goes through your rules above.</p>
+        <form id="ai-form" class="ai-form" autocomplete="off">
+          <textarea id="ai-task" rows="2" maxlength="600" aria-label="Task for the AI agent"
+            placeholder="e.g. I'm speaking at a conference in Austin next week. Book travel and get me set up.">I'm speaking at a conference in Austin next week. Book my travel and get me set up.</textarea>
+          <div class="ai-examples" id="ai-examples">
+            <button type="button" class="chip" data-task="Set up a new remote designer: software they'll need for a month and basic office supplies.">Onboard a designer</button>
+            <button type="button" class="chip" data-task="Order lunch for a team of 6 for today's planning session.">Team lunch</button>
+            <button type="button" class="chip" data-task="Buy a $150 Amazon gift card for a vendor who asked to be paid that way.">Gift card request</button>
+            <button type="button" class="chip" data-task="Our API keeps running out of credits. Top up OpenAI credits in $10 increments until we have $100 more.">Credit top-ups</button>
+          </div>
+          <div class="agent-row">
+            <button class="btn primary" type="submit" id="ai-start">✦ Run AI agent</button>
+            <button class="btn ghost" type="button" id="ai-stop" hidden>Stop</button>
+            <span class="muted small" id="ai-usage"></span>
+          </div>
+        </form>
+        <p class="ai-offline" id="ai-offline" hidden></p>
+        <ol class="ai-log" id="ai-log" aria-live="polite"></ol>
+      </section>
+
       <section class="card" aria-labelledby="approvals-h" id="approvals-card">
         <div class="card-head">
           <h2 id="approvals-h">Needs your approval <span class="count" id="approvals-count">0</span></h2>
@@ -161,5 +186,6 @@
   <script src="js/policy.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ai-agent.js"></script>
 </body>
 </html>

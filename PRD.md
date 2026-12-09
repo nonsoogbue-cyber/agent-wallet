@@ -27,7 +27,6 @@ Agents can now book travel, buy software and order supplies. Handing them a card
 
 **Non-goals (v1)**
 - Real money, cards, bank accounts, crypto or payment processors.
-- Real LLM calls (the agent is scripted; a hook is left for a real one).
 - Multi-user accounts, auth or a server backend.
 
 ## 4. Users
@@ -95,6 +94,14 @@ Each decision records every rule checked and which one decided. Only approved pu
 - **Scenarios:** one-click presets: "Normal day", "Big ticket", "Shady merchant", "Runaway loop" (rapid repeated purchases).
 - **Custom request:** form for amount, merchant, category and purpose.
 
+### 6.4a AI agent (v1.1)
+- The owner types a task in plain language (e.g. "book my travel to Austin"). Claude (`claude-opus-5-5`) plans the purchases and makes them one at a time.
+- Claude has two tools: `get_wallet_status` (balance, budgets left, limits, allowed categories; not the blocked-merchant list) and `request_purchase` (merchant, category, amount, purpose).
+- Every `request_purchase` call runs through the same policy engine as scripted requests. The result (approved, pending or blocked, with the reason) goes back to Claude, which adapts or stops.
+- The system prompt forbids getting around rules: no splitting purchases to slip under a limit, no relabelling categories, no rebuying held items. The policy engine enforces the rules either way; the prompt only shapes behaviour.
+- The page shows Claude's reasoning summary, each purchase with its outcome, and a final summary for the owner. AI purchases are tagged "AI agent" in the activity feed and use the same approval queue.
+- Safety: credentials stay in a local server (`server.py`) that fixes the model, prompt and tools and accepts same-origin requests only. Runs stop after 16 steps or when the owner presses Stop.
+
 ### 6.5 Approvals and activity
 - Approval queue showing amount, merchant, purpose, with Approve / Deny.
 - Activity feed (newest first): status badge, amount, merchant, category, purpose, time, and the deciding reason. Expanding a row shows the full rule trace.
@@ -121,7 +128,7 @@ Each decision records every rule checked and which one decided. Only approved pu
 - Open: should held requests reserve funds? Should rules be scoped per agent or per task?
 
 ## 10. Future
-Multiple agents with separate budgets · real LLM agent that explains its purchases · virtual cards per merchant · rule suggestions from history · notifications for approvals · export of the audit log.
+Multiple agents with separate budgets · virtual cards per merchant · rule suggestions from history · notifications for approvals · export of the audit log.
 
 ## 11. Build notes (v1)
-Static web app (HTML, CSS, JavaScript, no build step). The policy engine is a pure function in `js/policy.js` with tests in `tests/policy.test.html`. Open `index.html` in a browser to run.
+Static web app (HTML, CSS, JavaScript, no build step) plus a small Python server (`server.py`, Anthropic Python SDK) for the AI agent. The policy engine is a pure function in `js/policy.js` with tests in `tests/policy.test.html`. Run `server.py` and open http://localhost:5173.

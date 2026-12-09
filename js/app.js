@@ -229,7 +229,7 @@
         <button class="tx-row" data-toggle="${t.id}" aria-expanded="${open}">
           <span class="badge ${t.status}">${badgeText(t.status)}</span>
           <span class="tx-body">
-            <span class="tx-top"><strong>${esc(t.merchant)}</strong> <span class="cat">${esc(t.category)}</span>${t.source === 'you' ? ' <span class="cat src">custom</span>' : ''}</span>
+            <span class="tx-top"><strong>${esc(t.merchant)}</strong> <span class="cat">${esc(t.category)}</span>${t.source === 'you' ? ' <span class="cat src">custom</span>' : ''}${t.source === 'ai' ? ' <span class="cat src ai">AI agent</span>' : ''}</span>
             <span class="tx-reason">${esc(t.reason)}</span>
             ${t.purpose ? `<span class="tx-purpose">“${esc(t.purpose)}”</span>` : ''}
           </span>
@@ -421,6 +421,34 @@
     // Keep "x ago" labels and hourly meters fresh.
     setInterval(() => { renderWallet(); renderActivity(); }, 30000);
   }
+
+  // What the AI agent can see about its own budget (not the blocked-merchant list).
+  function status() {
+    const now = Date.now();
+    const s = spendSummary(state.transactions, now);
+    const r = state.rules;
+    const left = (cap, used) => round(Math.max(0, cap - used));
+    return {
+      agent_paused: r.paused,
+      balance: state.balance,
+      per_purchase_limit: r.perPurchaseLimit,
+      approval_needed_above: r.approvalThreshold,
+      daily_budget: r.dailyBudget,
+      daily_budget_left: left(r.dailyBudget, s.today),
+      monthly_budget: r.monthlyBudget,
+      monthly_budget_left: left(r.monthlyBudget, s.month),
+      purchases_left_this_hour: Math.max(0, r.maxPerHour - s.lastHour),
+      allowed_categories: r.allowedCategories.slice(),
+    };
+  }
+
+  function setExternalBusy(on) {
+    busy = on;
+    render();
+    if (on) setAgentStatus('working', 'AI agent working…');
+  }
+
+  window.WalletApp = { submit, status, setBusy: setExternalBusy, isBusy: () => busy, toast, money };
 
   bind();
   render();
