@@ -1,0 +1,7 @@
+# Local Claude Code settings (may hold personal permissions)
+.claude/settings.local.json
+
+# OS / editor clutter
+Thumbs.db
+.DS_Store
+.vscode/

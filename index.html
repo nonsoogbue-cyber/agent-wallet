@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Wallet</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <div>
+        <h1>Agent Wallet</h1>
+        <p class="tagline">Give your AI agent a budget, not a blank check.</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="demo-pill">Demo · simulated funds</span>
+      <label class="switch" title="Pause stops every purchase">
+        <input type="checkbox" id="pause-toggle">
+        <span class="switch-track"><span class="switch-thumb"></span></span>
+        <span class="switch-label" id="pause-label">Agent active</span>
+      </label>
+      <button class="btn ghost" id="reset-btn">Reset demo</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: wallet + rules -->
+    <aside class="col">
+      <section class="card" aria-labelledby="wallet-h">
+        <div class="card-head">
+          <h2 id="wallet-h">Wallet</h2>
+          <button class="btn small" id="add-funds-btn">+ Add $250</button>
+        </div>
+        <div class="balance" id="balance">$0</div>
+        <div class="meter">
+          <div class="meter-row"><span>Today</span><span id="today-text"></span></div>
+          <div class="bar"><div class="bar-fill" id="today-bar"></div></div>
+        </div>
+        <div class="meter">
+          <div class="meter-row"><span>This month</span><span id="month-text"></span></div>
+          <div class="bar"><div class="bar-fill" id="month-bar"></div></div>
+        </div>
+        <div class="meter">
+          <div class="meter-row"><span>Purchases this hour</span><span id="rate-text"></span></div>
+          <div class="bar"><div class="bar-fill" id="rate-bar"></div></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rules-h">
+        <div class="card-head">
+          <h2 id="rules-h">Spending rules</h2>
+          <span class="hint">Changes apply instantly</span>
+        </div>
+        <form id="rules-form" class="rules" autocomplete="off">
+          <label class="field">
+            <span>Per-purchase limit</span>
+            <div class="money-input"><span>$</span><input type="number" min="0" step="1" name="perPurchaseLimit"></div>
+          </label>
+          <label class="field">
+            <span>Daily budget</span>
+            <div class="money-input"><span>$</span><input type="number" min="0" step="1" name="dailyBudget"></div>
+          </label>
+          <label class="field">
+            <span>Monthly budget</span>
+            <div class="money-input"><span>$</span><input type="number" min="0" step="1" name="monthlyBudget"></div>
+          </label>
+          <label class="field">
+            <span>Ask me before purchases over</span>
+            <div class="money-input"><span>$</span><input type="number" min="0" step="1" name="approvalThreshold"></div>
+          </label>
+          <label class="field">
+            <span>Max purchases per hour</span>
+            <div class="money-input"><span>#</span><input type="number" min="0" step="1" name="maxPerHour"></div>
+          </label>
+
+          <fieldset class="field">
+            <legend>Allowed categories</legend>
+            <div class="chips" id="category-chips"></div>
+          </fieldset>
+
+          <div class="field">
+            <span>Blocked merchants</span>
+            <div class="tags" id="blocked-tags"></div>
+            <div class="inline">
+              <input type="text" id="blocked-input" placeholder="e.g. ShadyDeals.io" aria-label="Merchant to block">
+              <button type="button" class="btn small" id="blocked-add">Block</button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </aside>
+
+    <!-- Right: agent, approvals, activity -->
+    <section class="col wide">
+      <section class="card" aria-labelledby="agent-h">
+        <div class="card-head">
+          <h2 id="agent-h">Agent</h2>
+          <span class="agent-status" id="agent-status"><span class="dot"></span>Ready</span>
+        </div>
+        <p class="muted">Your agent shops on your behalf. Run a scenario and watch your rules decide each purchase.</p>
+        <div class="scenarios">
+          <button class="scenario" data-scenario="normal">
+            <strong>Normal day</strong><span>Small software, food and office buys</span>
+          </button>
+          <button class="scenario" data-scenario="bigTicket">
+            <strong>Big ticket</strong><span>A flight and a hotel</span>
+          </button>
+          <button class="scenario" data-scenario="shady">
+            <strong>Shady merchant</strong><span>Gambling, gift cards, a blocked shop</span>
+          </button>
+          <button class="scenario" data-scenario="runaway">
+            <strong>Runaway loop</strong><span>Agent repeats the same purchase</span>
+          </button>
+        </div>
+        <div class="agent-row">
+          <button class="btn primary" id="run-agent-btn">▶ Run agent once</button>
+          <button class="btn ghost" id="custom-toggle" aria-expanded="false" aria-controls="custom-form">Custom request</button>
+        </div>
+        <form id="custom-form" class="custom" hidden autocomplete="off">
+          <label class="field"><span>Amount</span>
+            <div class="money-input"><span>$</span><input type="number" name="amount" min="0" step="0.01" required value="25"></div>
+          </label>
+          <label class="field"><span>Merchant</span><input type="text" name="merchant" required value="Figma"></label>
+          <label class="field"><span>Category</span><select name="category" id="custom-category"></select></label>
+          <label class="field grow"><span>Purpose</span><input type="text" name="purpose" value="Design seat for new contractor"></label>
+          <button class="btn primary" type="submit">Submit as agent</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="approvals-h" id="approvals-card">
+        <div class="card-head">
+          <h2 id="approvals-h">Needs your approval <span class="count" id="approvals-count">0</span></h2>
+        </div>
+        <ul class="approvals" id="approvals"></ul>
+        <p class="empty" id="approvals-empty">Nothing waiting. Purchases over your approval amount will show up here.</p>
+      </section>
+
+      <section class="card" aria-labelledby="activity-h">
+        <div class="card-head">
+          <h2 id="activity-h">Activity</h2>
+          <div class="filters" role="group" aria-label="Filter activity">
+            <button class="filter active" data-filter="all">All</button>
+            <button class="filter" data-filter="approved">Approved</button>
+            <button class="filter" data-filter="pending">Held</button>
+            <button class="filter" data-filter="blocked">Blocked</button>
+            <button class="filter" data-filter="denied">Denied</button>
+          </div>
+        </div>
+        <div class="stats" id="stats"></div>
+        <ul class="activity" id="activity"></ul>
+        <p class="empty" id="activity-empty">No activity yet. Run a scenario to see your rules at work.</p>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/policy.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

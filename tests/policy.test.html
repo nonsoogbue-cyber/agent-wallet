@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Policy engine tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; padding: 24px; }
+    .pass { color: #1f8a4c; } .fail { color: #c92a2a; font-weight: 600; }
+    #summary { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div id="summary"></div>
+  <ol id="results"></ol>
+  <script src="../js/policy.js"></script>
+  <script>
+    const { evaluate, DEFAULT_RULES } = Policy;
+    const NOW = new Date(2026, 11, 9, 14, 0, 0).getTime();
+    const H = 3600 * 1000;
+    // Pin budgets so tests don't depend on the app's demo defaults.
+    const rules = (o) => Object.assign(JSON.parse(JSON.stringify(DEFAULT_RULES)),
+      { dailyBudget: 300, monthlyBudget: 1500 }, o);
+    const wallet = (o) => Object.assign({ balance: 1000, transactions: [] }, o);
+    const req = (o) => Object.assign({ amount: 20, merchant: 'Notion', category: 'Software' }, o);
+    const spent = (amount, at, status) => ({ amount, createdAt: at, settledAt: at, status: status || 'approved' });
+
+    const cases = [
+      ['small allowed purchase is approved', () => evaluate(req(), rules(), wallet(), NOW), 'approved', 'approval'],
+      ['paused agent is blocked', () => evaluate(req(), rules({ paused: true }), wallet(), NOW), 'blocked', 'paused'],
+      ['zero amount is blocked', () => evaluate(req({ amount: 0 }), rules(), wallet(), NOW), 'blocked', 'valid'],
+      ['blocked merchant, any case', () => evaluate(req({ merchant: 'shadydeals.IO ' }), rules(), wallet(), NOW), 'blocked', 'merchant'],
+      ['disallowed category', () => evaluate(req({ category: 'Gambling' }), rules(), wallet(), NOW), 'blocked', 'category'],
+      ['over per-purchase limit', () => evaluate(req({ amount: 201 }), rules(), wallet(), NOW), 'blocked', 'perPurchase'],
+      ['exactly at per-purchase limit is not blocked by it', () => evaluate(req({ amount: 200 }), rules(), wallet(), NOW), 'pending', 'approval'],
+      ['insufficient funds', () => evaluate(req({ amount: 50 }), rules(), wallet({ balance: 40 }), NOW), 'blocked', 'balance'],
+      ['daily budget counts only today', () => evaluate(req({ amount: 50 }), rules(),
+          wallet({ transactions: [spent(280, NOW - H * 3), spent(250, NOW - 24 * H)] }), NOW), 'blocked', 'daily'],
+      ['yesterday spend does not use daily budget', () => evaluate(req({ amount: 50 }), rules(),
+          wallet({ transactions: [spent(250, NOW - 24 * H)] }), NOW), 'approved', 'approval'],
+      ['monthly budget', () => evaluate(req({ amount: 50 }), rules({ monthlyBudget: 300, dailyBudget: 1000 }),
+          wallet({ transactions: [spent(260, NOW - 48 * H)] }), NOW), 'blocked', 'monthly'],
+      ['blocked and held requests do not count as spend', () => evaluate(req({ amount: 50 }), rules(),
+          wallet({ transactions: [spent(290, NOW - H, 'blocked'), spent(290, NOW - H, 'pending')] }), NOW), 'approved', 'approval'],
+      ['rate limit after 5 in an hour', () => evaluate(req({ amount: 5 }), rules(),
+          wallet({ transactions: [1,2,3,4,5].map(i => spent(5, NOW - i * 60000)) }), NOW), 'blocked', 'rate'],
+      ['purchases older than an hour do not count toward rate', () => evaluate(req({ amount: 5 }), rules(),
+          wallet({ transactions: [1,2,3,4,5].map(i => spent(5, NOW - H - i * 60000)) }), NOW), 'approved', 'approval'],
+      ['over approval threshold is held', () => evaluate(req({ amount: 150 }), rules(), wallet(), NOW), 'pending', 'approval'],
+      ['owner approval skips the threshold', () => evaluate(req({ amount: 150 }), rules(), wallet(), NOW, { skipApproval: true }), 'approved', 'approval'],
+      ['owner approval still enforces hard rules', () => evaluate(req({ amount: 150 }), rules(),
+          wallet({ transactions: [spent(200, NOW - H)] }), NOW, { skipApproval: true }), 'blocked', 'daily'],
+      ['hard block wins over approval gate', () => evaluate(req({ amount: 150, category: 'Gift cards' }), rules(), wallet(), NOW), 'blocked', 'category'],
+    ];
+
+    let pass = 0;
+    const out = document.getElementById('results');
+    for (const [name, fn, status, rule] of cases) {
+      let ok, detail;
+      try {
+        const d = fn();
+        ok = d.status === status && d.rule === rule;
+        detail = `${d.status}/${d.rule} — ${d.reason}`;
+      } catch (e) { ok = false; detail = String(e); }
+      if (ok) pass++;
+      const li = document.createElement('li');
+      li.className = ok ? 'pass' : 'fail';
+      li.textContent = `${ok ? 'PASS' : 'FAIL'} ${name} (expected ${status}/${rule}; got ${detail})`;
+      out.appendChild(li);
+    }
+    const s = document.getElementById('summary');
+    s.textContent = `${pass}/${cases.length} passed`;
+    s.className = pass === cases.length ? 'pass' : 'fail';
+    window.__results = { pass, total: cases.length };
+  </script>
+</body>
+</html>
