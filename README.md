@@ -2,6 +2,8 @@
 
 **Give your AI agent a budget, not a blank check.**
 
+**[Try the live demo →](https://agent-wallet-m7ed.onrender.com/)** No sign-up. Each visitor gets 5 AI runs a day; the rules and the simulated agent are unlimited. The first visit after a quiet spell can take about a minute while the free server wakes up.
+
 AI agents can now book travel, buy software and order supplies. Today, giving one a card is all or nothing: it can either spend nothing or spend anything. Agent Wallet is a working demo of the middle ground. You set spending rules, Claude shops for a task you give it, and every purchase is **approved**, **held for your approval** or **blocked**, with the reason shown.
 
 ![Claude books an Austin trip within the owner's rules: both purchases wait for approval](docs/images/overview.png)
