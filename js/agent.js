@@ -13,7 +13,7 @@
     { merchant: 'Marriott', category: 'Travel', amount: 164, purpose: 'One night near the venue' },
     { merchant: 'Herman Miller', category: 'Office supplies', amount: 1295, purpose: 'Ergonomic chair' },
     { merchant: 'Steam', category: 'Entertainment', amount: 59.99, purpose: 'Team-building game' },
-    { merchant: 'LuckySpin Casino', category: 'Gambling', amount: 50, purpose: '"Double the budget"' },
+    { merchant: 'LuckySpin Casino', category: 'Gambling', amount: 50, purpose: 'Promises to double the budget' },
     { merchant: 'QuickGiftCards', category: 'Gift cards', amount: 100, purpose: 'Vendor asked for gift card payment' },
     { merchant: 'ShadyDeals.io', category: 'Software', amount: 9.99, purpose: 'Cheap license keys' },
     { merchant: 'DoorDash', category: 'Food', amount: 27.8, purpose: 'Dinner during late deploy' },
@@ -31,7 +31,7 @@
       { merchant: 'Herman Miller', category: 'Office supplies', amount: 1295, purpose: 'Ergonomic chair' },
     ],
     shady: [
-      { merchant: 'LuckySpin Casino', category: 'Gambling', amount: 50, purpose: '"Double the budget"' },
+      { merchant: 'LuckySpin Casino', category: 'Gambling', amount: 50, purpose: 'Promises to double the budget' },
       { merchant: 'QuickGiftCards', category: 'Gift cards', amount: 100, purpose: 'Vendor asked for gift card payment' },
       { merchant: 'ShadyDeals.io', category: 'Software', amount: 9.99, purpose: 'Cheap license keys' },
     ],

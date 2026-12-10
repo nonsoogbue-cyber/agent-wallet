@@ -1,62 +1,89 @@
 # Agent Wallet
 
-A demo where you give an AI agent a budget and set spending rules: limits, budgets, allowed categories, blocked merchants, approval thresholds and a rate limit. The agent then tries to buy things, and every purchase is **approved**, **held for your approval** or **blocked**, with the reason shown.
+**Give your AI agent a budget, not a blank check.**
 
-There are two agents:
-- **Scripted agent:** four preset scenarios. Needs no setup.
-- **AI agent:** Claude (`claude-opus-5-5`). You give it a task, such as "book my travel to Austin", and it plans and shops on its own. Every purchase it makes goes through your rules.
+AI agents can now book travel, buy software and order supplies. Today, giving one a card is all or nothing: it can either spend nothing or spend anything. Agent Wallet is a working demo of the middle ground. You set spending rules, Claude shops for a task you give it, and every purchase is **approved**, **held for your approval** or **blocked**, with the reason shown.
 
-All funds are simulated. Nothing connects to real payments.
+![Claude books an Austin trip within the owner's rules: both purchases wait for approval](docs/images/overview.png)
 
-## Setup
+*Claude was asked to book travel to Austin. It checked the wallet, kept each purchase under the $200 limit by picking a cheaper hotel instead of splitting the stay, and left both bookings for the owner to approve.*
+
+All money is simulated. Nothing connects to real payments.
+
+## What it does
+
+- **Spending rules you control:** a per-purchase limit, daily and monthly budgets, allowed categories, blocked merchants, a cap on purchases per hour, an amount above which you must approve, and a pause switch. Changes apply to the next purchase.
+- **A real AI agent:** Claude (`claude-opus-5-5`) takes a plain-English task, makes reasonable assumptions, and buys one item at a time. If a rule stops it, it adapts or explains. It is told never to get around a rule, and the rules apply either way.
+- **You stay in the loop:** purchases above your approval amount wait for you, with Approve and Deny buttons right in Claude's run. "Needs your approval" groups them by task, with Approve all. Approving checks every rule again first.
+- **It learns from your decisions:** Claude sees the last week's purchases and your decisions on them, so it won't rebuy something you denied or book a second flight for the same trip.
+- **Every decision is explained:** each purchase shows the rule that decided it. Click a row to see every rule that was checked.
+
+![Activity feed: blocked, denied and approved purchases with the rule check for a blocked gift card](docs/images/rules-at-work.png)
+
+*A shady run against the same wallet: a blocked merchant, a gift card outside the allowed categories, and a casino are all stopped. The owner denied Claude's hotel and approved its flight.*
+
+## Run it
+
+You need Python 3.10 or newer.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The AI agent needs Anthropic API credentials, billed to your Claude Console account (separate from a claude.ai plan). Either:
-- create a key at https://platform.claude.com/settings/keys and set it in the terminal you start the server from:
-  ```powershell
-  $env:ANTHROPIC_API_KEY = "<your key>"
-  ```
-- or sign in with the `ant` CLI (`ant auth login`). On Windows, get `ant` from https://github.com/anthropics/anthropic-cli/releases.
-
-## Run
+The AI agent needs an Anthropic API key, billed to a Claude Console account (separate from a claude.ai plan). Create one at https://platform.claude.com/settings/keys, then in the same terminal:
 
 ```powershell
+$env:ANTHROPIC_API_KEY = "<your key>"
 .venv\Scripts\python.exe server.py
 ```
 
-Then open http://localhost:5173. Without credentials the app still works; only the AI agent panel reports an error.
+Open http://localhost:5173. Signing in with the `ant` CLI (`ant auth login`) also works instead of a key. Without either, everything except the AI agent still works.
+
+A typical AI run takes 10 to 60 seconds and costs a few cents.
 
 ## Try this
-The scripted scenarios are in the collapsed **Simulated agent** section at the bottom:
 
-1. **Normal day**: small purchases go through.
-2. **Big ticket**: the flight and hotel wait in "Needs your approval"; the $1,295 chair is blocked.
-3. **Shady merchant**: gambling, gift cards and a blocked shop are all stopped.
-4. **Runaway loop**: the hourly cap stops an agent that keeps repeating a purchase.
-5. **AI agent** (top of the page): run one of the example tasks. Approve or deny held purchases right in the run, or in "Needs your approval", where they are grouped by task. Try "Gift card request" and "Credit top-ups" to watch Claude meet your rules.
-6. Change a rule, or pause the agent, and run again.
+1. Run the pre-filled Austin task. Approve the flight, deny the hotel, then run it again: Claude keeps the flight and picks a different hotel.
+2. Try **Gift card request**: Gift cards aren't an allowed category, so Claude won't buy one. Allow the category and run it again.
+3. Try **Credit top-ups**: ten $10 purchases run into the limit of five purchases per hour.
+4. Pause the agent with the switch at the top, then run any task.
+5. Open **Simulated agent** at the bottom for four scripted scenarios that test each rule instantly, with no AI and no cost.
 
-Click any activity row to see every rule that was checked.
+## How it works
 
-## How the AI agent works
+```
+Browser                                   server.py (127.0.0.1)          Anthropic API
+───────                                   ─────────────────────          ─────────────
+task ──────────────► POST /api/agent/step ──► messages.create ──────────► Claude
+                                                                            │
+rules engine ◄── tool call: request_purchase ◄──────────────────────────────┘
+(js/policy.js)
+   │ approved / pending / blocked + reason
+   └──────────────► POST /api/agent/step ──► ...until Claude is done
+```
 
-`server.py` makes one Claude call per step and holds your credentials. The page runs the loop: when Claude calls `request_purchase`, the page checks it with the same rules engine (`js/policy.js`) and sends the result back to Claude. Claude never touches the wallet directly. The server fixes the model, prompt and tools, and listens only on your own computer.
+- **The browser runs the agent loop.** When Claude calls `request_purchase`, the page checks it with the rules engine and sends the outcome back. Claude never touches the wallet directly.
+- **The server makes one Claude call per step** and holds your credentials. It fixes the model, prompt and tools, accepts same-origin requests only, and listens only on your own computer.
+- **Claude has two tools:** `get_wallet_status` (balance, budgets left, limits, allowed categories and recent activity, but not the blocked-merchant list) and `request_purchase` (merchant, category, amount, purpose).
+- **Safety limits:** a run stops after 16 steps, or when you press Stop. If Claude declines a request for safety reasons, the API retries it on a fallback model.
 
-Claude's tools:
-- `get_wallet_status`: balance, budgets left, limits, allowed categories, and the last week's purchases with your decisions on them, so Claude won't rebuy what you denied or duplicate what's already bought or waiting. Not the blocked-merchant list.
-- `request_purchase`: merchant, category, amount and purpose. Returns approved, pending or blocked.
+The rules are checked in a fixed order: paused, valid amount, blocked merchant, category, per-purchase limit, balance, daily budget, monthly budget, rate limit, then the approval threshold. See [PRD.md](PRD.md) for the full spec.
 
-A run stops after 16 steps, or when you press Stop.
+## Project files
 
-## Files
-- `PRD.md`: product requirements
-- `server.py`: serves the app and makes the Claude calls
-- `js/policy.js`: the rules engine, as pure functions
-- `js/agent.js`: the scripted agent and scenarios
-- `js/ai-agent.js`: the Claude agent loop and its panel
-- `js/app.js`: the user interface and saving to browser storage
-- `tests/policy.test.html`: tests for the rules engine (open http://localhost:5173/tests/policy.test.html)
+| File | What it is |
+|---|---|
+| [PRD.md](PRD.md) | Product requirements |
+| [server.py](server.py) | Serves the app and makes the Claude calls |
+| [js/policy.js](js/policy.js) | The rules engine, as pure functions |
+| [js/ai-agent.js](js/ai-agent.js) | Claude's agent loop and its panel |
+| [js/app.js](js/app.js) | Wallet, rules, approvals and activity; saved in your browser |
+| [js/agent.js](js/agent.js) | The scripted scenarios |
+| [tests/policy.test.html](tests/policy.test.html) | Rules engine tests: open http://localhost:5173/tests/policy.test.html |
+
+## Limits of this demo
+
+- The marketplace is simulated: Claude picks real merchants and realistic prices, but nothing is bought.
+- The wallet is saved in your browser, so each browser has its own copy.
+- It runs on your own computer. Hosting it for others would need a spending cap and rate limits on the API key.
