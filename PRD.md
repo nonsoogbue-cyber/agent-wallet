@@ -103,7 +103,13 @@ Each decision records every rule checked and which one decided. Only approved pu
 - The page shows Claude's reasoning summary, each purchase with its outcome, and a final summary for the owner. AI purchases are tagged "AI agent" in the activity feed and use the same approval queue.
 - Safety: credentials stay in a local server (`server.py`) that fixes the model, prompt and tools and accepts same-origin requests only. Runs stop after 16 steps or when the owner presses Stop.
 
+### 6.4b Layout (v1.2)
+- The AI agent is the main panel at the top of the page. The scripted scenarios sit in a collapsed "Simulated agent" section at the bottom, labelled "scripted, no AI".
+- Each AI run shows its task, Claude's reasoning, every purchase with its outcome, and Claude's summary. Held purchases have Approve / Deny buttons right in the run, kept in step with the approval queue.
+- Every purchase records where it came from (AI task, simulated scenario or custom request). The activity feed tags each row with its source.
+
 ### 6.5 Approvals and activity
+- The approval queue is grouped by task or scenario, with an "Approve all" button per group. Approve all goes oldest first and re-checks every rule for each purchase, so a group can end part approved, part blocked.
 - Approval queue showing amount, merchant, purpose, with Approve / Deny.
 - Activity feed (newest first): status badge, amount, merchant, category, purpose, time, and the deciding reason. Expanding a row shows the full rule trace.
 - Filter the feed by status.

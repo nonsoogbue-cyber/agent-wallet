@@ -42,7 +42,21 @@
   }
 
   // ---------- actions ----------
-  function submit(req, source) {
+  // Where a purchase came from: { kind: 'ai' | 'scenario' | 'custom', label }.
+  function originOf(t) {
+    if (t.origin) return t.origin;
+    if (t.source === 'ai') return { kind: 'ai', label: 'Earlier AI task' };
+    if (t.source === 'you') return { kind: 'custom', label: 'Custom request' };
+    return { kind: 'scenario', label: 'Simulated agent' };
+  }
+
+  function originText(o) {
+    if (o.kind === 'ai') return `AI task: “${o.label}”`;
+    if (o.kind === 'scenario') return `Simulated scenario: ${o.label}`;
+    return 'Custom request';
+  }
+
+  function submit(req, source, origin) {
     const now = Date.now();
     const decision = evaluate(req, state.rules, state, now);
     const tx = {
@@ -54,6 +68,7 @@
       category: req.category,
       purpose: req.purpose || '',
       source: source || 'agent',
+      origin: origin || null,
       status: decision.status,
       reason: decision.reason,
       rule: decision.rule,
@@ -110,7 +125,7 @@
     let counts = { approved: 0, pending: 0, blocked: 0 };
     for (const r of requests) {
       await sleep(450);
-      const tx = submit(r, 'agent');
+      const tx = submit(r, 'agent', { kind: 'scenario', label: label || 'Run once' });
       counts[tx.status] = (counts[tx.status] || 0) + 1;
     }
     busy = false;
@@ -129,7 +144,9 @@
     renderApprovals();
     renderActivity();
     $$('.scenario, #run-agent-btn').forEach(b => { b.disabled = busy; });
+    renderListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
   }
+  const renderListeners = [];
 
   function renderWallet() {
     const now = Date.now();
@@ -180,7 +197,37 @@
     $('#approvals-count').classList.toggle('hot', pending.length > 0);
     $('#approvals-card').classList.toggle('attention', pending.length > 0);
     $('#approvals-empty').hidden = pending.length > 0;
-    $('#approvals').innerHTML = pending.map(t => `
+
+    // Group held purchases by the task or scenario that asked for them.
+    approvalGroups = [];
+    const byKey = new Map();
+    pending.forEach(t => {
+      const o = originOf(t);
+      const key = o.kind + '|' + o.label;
+      if (!byKey.has(key)) { byKey.set(key, { origin: o, items: [] }); approvalGroups.push(byKey.get(key)); }
+      byKey.get(key).items.push(t);
+    });
+
+    $('#approvals').innerHTML = approvalGroups.map((g, gi) => {
+      const total = g.items.reduce((a, t) => a + t.amount, 0);
+      return `
+      <li class="approval-group">
+        <div class="group-head">
+          <span class="group-title"><span class="cat src src-${g.origin.kind}">${kindLabel(g.origin.kind)}</span> ${esc(originText(g.origin))}</span>
+          ${g.items.length > 1 ? `<button class="btn small" data-approve-all="${gi}">Approve all ${g.items.length} · ${money(total)}</button>` : ''}
+        </div>
+        <ul class="approvals-inner">${g.items.map(approvalItem).join('')}</ul>
+      </li>`;
+    }).join('');
+  }
+  let approvalGroups = [];
+
+  function kindLabel(kind) {
+    return { ai: 'AI agent', scenario: 'Scenario', custom: 'Custom' }[kind] || kind;
+  }
+
+  function approvalItem(t) {
+    return `
       <li class="approval" data-id="${t.id}">
         <div class="approval-main">
           <div class="amount">${money(t.amount)}</div>
@@ -194,7 +241,7 @@
           <button class="btn danger-ghost" data-deny="${t.id}">Deny</button>
           <button class="btn primary" data-approve="${t.id}">Approve</button>
         </div>
-      </li>`).join('');
+      </li>`;
   }
 
   function renderActivity() {
@@ -229,7 +276,7 @@
         <button class="tx-row" data-toggle="${t.id}" aria-expanded="${open}">
           <span class="badge ${t.status}">${badgeText(t.status)}</span>
           <span class="tx-body">
-            <span class="tx-top"><strong>${esc(t.merchant)}</strong> <span class="cat">${esc(t.category)}</span>${t.source === 'you' ? ' <span class="cat src">custom</span>' : ''}${t.source === 'ai' ? ' <span class="cat src ai">AI agent</span>' : ''}</span>
+            <span class="tx-top"><strong>${esc(t.merchant)}</strong> <span class="cat">${esc(t.category)}</span> <span class="cat src src-${originOf(t).kind}" title="${esc(originText(originOf(t)))}">${kindLabel(originOf(t).kind)}</span></span>
             <span class="tx-reason">${esc(t.reason)}</span>
             ${t.purpose ? `<span class="tx-purpose">“${esc(t.purpose)}”</span>` : ''}
           </span>
@@ -394,11 +441,18 @@
         merchant: f.merchant.value,
         category: f.category.value,
         purpose: f.purpose.value,
-      }, 'you');
+      }, 'you', { kind: 'custom', label: 'Custom request' });
       toast(`${badgeText(tx.status)}: ${tx.reason}`, tx.status === 'blocked' ? 'bad' : '');
     });
 
     $('#approvals').addEventListener('click', (e) => {
+      const all = e.target.closest('[data-approve-all]');
+      if (all) {
+        const g = approvalGroups[Number(all.dataset.approveAll)];
+        // Oldest first, so budgets fill in the order the agent asked.
+        if (g) g.items.slice().reverse().forEach(t => approve(t.id));
+        return;
+      }
       const a = e.target.closest('[data-approve]');
       const d = e.target.closest('[data-deny]');
       if (a) approve(a.dataset.approve);
@@ -448,7 +502,13 @@
     if (on) setAgentStatus('working', 'AI agent working…');
   }
 
-  window.WalletApp = { submit, status, setBusy: setExternalBusy, isBusy: () => busy, toast, money };
+  window.WalletApp = {
+    submit, status, approve, deny, toast, money,
+    setBusy: setExternalBusy,
+    isBusy: () => busy,
+    getTx: (id) => state.transactions.find(t => t.id === id),
+    onRender: (fn) => renderListeners.push(fn),
+  };
 
   bind();
   render();

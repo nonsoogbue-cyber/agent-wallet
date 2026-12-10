@@ -20,6 +20,12 @@
   let available = false;
   let running = false;
   let stopRequested = false;
+  let currentTaskLabel = '';
+
+  function shortLabel(task) {
+    const t = task.replace(/\s+/g, ' ').trim();
+    return t.length > 60 ? t.slice(0, 57).trimEnd() + '…' : t;
+  }
 
   // ---------- server ----------
   async function checkServer() {
@@ -71,7 +77,7 @@
         category,
         amount,
         purpose: String(input.purpose || '').slice(0, 160),
-      }, 'ai');
+      }, 'ai', { kind: 'ai', label: currentTaskLabel });
       const outcome = {
         approved: `Approved. ${money(tx.amount)} spent at ${tx.merchant}.`,
         pending: `Pending: ${tx.reason}. Nothing is spent until the owner approves. Don't buy it again.`,
@@ -86,6 +92,7 @@
   async function run(task) {
     running = true;
     stopRequested = false;
+    currentTaskLabel = shortLabel(task);
     W.setBusy(true);
     updateButtons();
     log.innerHTML = '';
@@ -174,13 +181,39 @@
       addEntry('error', esc(out.content));
       return;
     }
-    const label = { approved: 'Approved', pending: 'Held for you', blocked: 'Blocked' }[tx.status];
-    addEntry('purchase ' + tx.status, `
+    const li = addEntry('purchase ' + tx.status, purchaseHtml(tx));
+    li.dataset.tx = tx.id;
+    li.dataset.status = tx.status;
+  }
+
+  function purchaseHtml(tx) {
+    const label = { approved: 'Approved', pending: 'Needs you', blocked: 'Blocked', denied: 'Denied' }[tx.status] || tx.status;
+    return `
       <span class="badge ${tx.status}">${label}</span>
-      <span><strong>${esc(tx.merchant)}</strong> <span class="cat">${esc(tx.category)}</span>
+      <span class="ai-purchase-body"><strong>${esc(tx.merchant)}</strong> <span class="cat">${esc(tx.category)}</span>
         <span class="ai-amount">${money(tx.amount)}</span><br>
         <span class="ai-reason">${esc(tx.reason)}</span>
-        ${tx.purpose ? `<span class="ai-purpose"> · ${esc(tx.purpose)}</span>` : ''}</span>`);
+        ${tx.purpose ? `<span class="ai-purpose"> · ${esc(tx.purpose)}</span>` : ''}</span>
+      ${tx.status === 'pending' ? `
+        <span class="ai-actions">
+          <button type="button" class="btn small danger-ghost" data-ai-deny="${tx.id}">Deny</button>
+          <button type="button" class="btn small primary" data-ai-approve="${tx.id}">Approve</button>
+        </span>` : ''}`;
+  }
+
+  // Keep the run's purchase cards in step with the wallet (approved or denied
+  // here, in the approval queue, or wiped by Reset demo).
+  function syncPurchases() {
+    const cards = log.querySelectorAll('[data-tx]');
+    for (const el of cards) {
+      const tx = W.getTx(el.dataset.tx);
+      if (!tx) { if (!running) { log.innerHTML = ''; usageEl.textContent = ''; } return; }
+      if (el.dataset.status !== tx.status) {
+        el.className = 'ai-entry purchase ' + tx.status;
+        el.innerHTML = purchaseHtml(tx);
+        el.dataset.status = tx.status;
+      }
+    }
   }
 
   function addEntry(kind, html) {
@@ -231,6 +264,13 @@
     taskInput.value = b.dataset.task;
     taskInput.focus();
   });
+  log.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-ai-approve]');
+    const d = e.target.closest('[data-ai-deny]');
+    if (a) W.approve(a.dataset.aiApprove);
+    if (d) W.deny(d.dataset.aiDeny);
+  });
+  W.onRender(syncPurchases);
   taskInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit();
   });

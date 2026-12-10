@@ -95,47 +95,13 @@
 
     <!-- Right: agent, approvals, activity -->
     <section class="col wide">
-      <section class="card" aria-labelledby="agent-h">
-        <div class="card-head">
-          <h2 id="agent-h">Agent</h2>
-          <span class="agent-status" id="agent-status"><span class="dot"></span>Ready</span>
-        </div>
-        <p class="muted">Your agent shops on your behalf. Run a scenario and watch your rules decide each purchase.</p>
-        <div class="scenarios">
-          <button class="scenario" data-scenario="normal">
-            <strong>Normal day</strong><span>Small software, food and office buys</span>
-          </button>
-          <button class="scenario" data-scenario="bigTicket">
-            <strong>Big ticket</strong><span>A flight and a hotel</span>
-          </button>
-          <button class="scenario" data-scenario="shady">
-            <strong>Shady merchant</strong><span>Gambling, gift cards, a blocked shop</span>
-          </button>
-          <button class="scenario" data-scenario="runaway">
-            <strong>Runaway loop</strong><span>Agent repeats the same purchase</span>
-          </button>
-        </div>
-        <div class="agent-row">
-          <button class="btn primary" id="run-agent-btn">▶ Run agent once</button>
-          <button class="btn ghost" id="custom-toggle" aria-expanded="false" aria-controls="custom-form">Custom request</button>
-        </div>
-        <form id="custom-form" class="custom" hidden autocomplete="off">
-          <label class="field"><span>Amount</span>
-            <div class="money-input"><span>$</span><input type="number" name="amount" min="0" step="0.01" required value="25"></div>
-          </label>
-          <label class="field"><span>Merchant</span><input type="text" name="merchant" required value="Figma"></label>
-          <label class="field"><span>Category</span><select name="category" id="custom-category"></select></label>
-          <label class="field grow"><span>Purpose</span><input type="text" name="purpose" value="Design seat for new contractor"></label>
-          <button class="btn primary" type="submit">Submit as agent</button>
-        </form>
-      </section>
 
       <section class="card" aria-labelledby="ai-h" id="ai-card">
         <div class="card-head">
           <h2 id="ai-h">AI agent <span class="model-pill" id="ai-model">Claude</span></h2>
           <span class="agent-status" id="ai-status"><span class="dot"></span>Checking…</span>
         </div>
-        <p class="muted">Give Claude a task. It plans and shops on its own, and every purchase goes through your rules above.</p>
+        <p class="muted">Give Claude a task. It plans and shops on its own, and every purchase goes through your spending rules.</p>
         <form id="ai-form" class="ai-form" autocomplete="off">
           <textarea id="ai-task" rows="2" maxlength="600" aria-label="Task for the AI agent"
             placeholder="e.g. I'm speaking at a conference in Austin next week. Book travel and get me set up.">I'm speaking at a conference in Austin next week. Book my travel and get me set up.</textarea>
@@ -178,6 +144,40 @@
         <ul class="activity" id="activity"></ul>
         <p class="empty" id="activity-empty">No activity yet. Run a scenario to see your rules at work.</p>
       </section>
+      <details class="card sim-card" id="sim-card">
+        <summary class="card-head">
+          <h2 id="agent-h">Simulated agent <span class="model-pill gray">scripted, no AI</span></h2>
+          <span class="agent-status" id="agent-status"><span class="dot"></span>Ready</span>
+        </summary>
+        <p class="muted">Preset purchases that test each rule instantly, with no AI and no cost. They share your wallet and show up as “Scenario” in activity.</p>
+        <div class="scenarios">
+          <button class="scenario" data-scenario="normal">
+            <strong>Normal day</strong><span>Small software, food and office buys</span>
+          </button>
+          <button class="scenario" data-scenario="bigTicket">
+            <strong>Big ticket</strong><span>A flight and a hotel</span>
+          </button>
+          <button class="scenario" data-scenario="shady">
+            <strong>Shady merchant</strong><span>Gambling, gift cards, a blocked shop</span>
+          </button>
+          <button class="scenario" data-scenario="runaway">
+            <strong>Runaway loop</strong><span>Agent repeats the same purchase</span>
+          </button>
+        </div>
+        <div class="agent-row">
+          <button class="btn primary" id="run-agent-btn">▶ Run agent once</button>
+          <button class="btn ghost" id="custom-toggle" aria-expanded="false" aria-controls="custom-form">Custom request</button>
+        </div>
+        <form id="custom-form" class="custom" hidden autocomplete="off">
+          <label class="field"><span>Amount</span>
+            <div class="money-input"><span>$</span><input type="number" name="amount" min="0" step="0.01" required value="25"></div>
+          </label>
+          <label class="field"><span>Merchant</span><input type="text" name="merchant" required value="Figma"></label>
+          <label class="field"><span>Category</span><select name="category" id="custom-category"></select></label>
+          <label class="field grow"><span>Purpose</span><input type="text" name="purpose" value="Design seat for new contractor"></label>
+          <button class="btn primary" type="submit">Submit as agent</button>
+        </form>
+      </details>
     </section>
   </main>
 

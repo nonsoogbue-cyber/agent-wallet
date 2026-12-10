@@ -229,7 +229,7 @@ fieldset.field > legend { margin-bottom: 8px; }
   border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.cat.ai { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.cat.src-ai { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* approvals */
 #approvals-card.attention { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
@@ -326,3 +326,41 @@ fieldset.field > legend { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- v1.2: runs, grouped approvals, simulated agent ---------- */
+.model-pill.gray { color: var(--muted); background: var(--soft); }
+
+/* Simulated agent: collapsed by default, clearly secondary */
+.sim-card { padding: 0; }
+.sim-card > summary {
+  list-style: none; cursor: pointer; padding: 14px 18px; margin: 0; border-radius: var(--radius);
+}
+.sim-card > summary::-webkit-details-marker { display: none; }
+.sim-card > summary h2::before {
+  content: '▸'; display: inline-block; width: 12px; color: var(--muted); transition: transform .15s;
+}
+.sim-card[open] > summary h2::before { transform: rotate(90deg); }
+.sim-card > summary:hover { background: var(--soft); }
+.sim-card[open] > summary { border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
+.sim-card > :not(summary) { margin-left: 18px; margin-right: 18px; }
+.sim-card > p.muted { margin-top: 14px; }
+.sim-card > :last-child { margin-bottom: 18px; }
+
+/* Origin tags */
+.cat.src-scenario { color: var(--muted); background: var(--gray-bg); }
+.cat.src-custom { color: var(--warn); background: var(--warn-bg); }
+
+/* Approvals grouped by task */
+.approval-group { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.approval-group + .approval-group { margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.group-title { font-size: 12.5px; color: var(--muted); min-width: 0; }
+.group-title .cat { margin-left: 0; margin-right: 4px; }
+.approvals-inner { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+/* Approve / deny inside the AI run */
+.ai-entry.purchase { align-items: center; }
+.ai-purchase-body { flex: 1; min-width: 0; }
+.ai-actions { display: flex; gap: 6px; flex: none; }
+.ai-entry.purchase.denied { opacity: .7; }
+.ai-entry.purchase.denied .ai-amount { text-decoration: line-through; }

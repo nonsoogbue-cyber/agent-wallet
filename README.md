@@ -31,11 +31,13 @@ The AI agent needs Anthropic API credentials, billed to your Claude Console acco
 Then open http://localhost:5173. Without credentials the app still works; only the AI agent panel reports an error.
 
 ## Try this
+The scripted scenarios are in the collapsed **Simulated agent** section at the bottom:
+
 1. **Normal day**: small purchases go through.
 2. **Big ticket**: the flight and hotel wait in "Needs your approval"; the $1,295 chair is blocked.
 3. **Shady merchant**: gambling, gift cards and a blocked shop are all stopped.
 4. **Runaway loop**: the hourly cap stops an agent that keeps repeating a purchase.
-5. **AI agent**: run one of the example tasks. Try "Gift card request" and "Credit top-ups" to watch Claude meet your rules.
+5. **AI agent** (top of the page): run one of the example tasks. Approve or deny held purchases right in the run, or in "Needs your approval", where they are grouped by task. Try "Gift card request" and "Credit top-ups" to watch Claude meet your rules.
 6. Change a rule, or pause the agent, and run again.
 
 Click any activity row to see every rule that was checked.
