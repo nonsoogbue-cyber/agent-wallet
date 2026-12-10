@@ -21,6 +21,13 @@
   let running = false;
   let stopRequested = false;
   let currentTaskLabel = '';
+  let runsLeft = null; // a number on the hosted demo, which caps AI runs per visitor
+
+  function readyText() {
+    if (runsLeft === null) return 'Ready';
+    if (runsLeft === 0) return 'No AI runs left today';
+    return `Ready · ${runsLeft} run${runsLeft === 1 ? '' : 's'} left today`;
+  }
 
   function shortLabel(task) {
     const t = task.replace(/\s+/g, ' ').trim();
@@ -36,7 +43,8 @@
       $('#ai-model').textContent = data.model || 'Claude';
       available = true;
       offline.hidden = true;
-      setStatus('ready', 'Ready');
+      runsLeft = typeof data.runs_left === 'number' ? data.runs_left : null;
+      setStatus('ready', readyText());
     } catch (e) {
       available = false;
       offline.hidden = false;
@@ -109,6 +117,7 @@
         if (stopRequested) break;
         const thinkingEl = addEntry('pending-step', '<span class="spinner"></span> Claude is thinking…');
         const res = await step(messages);
+        if (typeof res.runs_left === 'number') runsLeft = res.runs_left;
         thinkingEl.remove();
 
         inTok += res.usage ? res.usage.input_tokens : 0;
@@ -153,10 +162,11 @@
     } catch (e) {
       log.querySelectorAll('.pending-step').forEach(el => el.remove());
       addEntry('error', esc(e.message || String(e)));
+      if (runsLeft !== null) checkServer(); // a cap may have been reached
     } finally {
       running = false;
       W.setBusy(false);
-      setStatus('ready', 'Ready');
+      setStatus('ready', readyText());
       updateButtons();
     }
   }

@@ -1,0 +1,26 @@
+# Render Blueprint: one free web service running server.py in public mode.
+# Create it from the Render dashboard: New > Blueprint, then pick this repo.
+services:
+  - type: web
+    name: agent-wallet
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /api/agent/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: HOST
+        value: 0.0.0.0
+      - key: RUNS_PER_VISITOR_PER_DAY
+        value: "5"
+      - key: MAX_STEPS_PER_DAY
+        value: "300"
+      - key: MAX_TOKENS_PER_DAY
+        value: "3000000"
+      # Paste your key in the dashboard when Render asks. Never commit it.
+      - key: ANTHROPIC_API_KEY
+        sync: false

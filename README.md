@@ -42,6 +42,18 @@ Open http://localhost:5173. Signing in with the `ant` CLI (`ant auth login`) als
 
 A typical AI run takes 10 to 60 seconds and costs a few cents.
 
+## Host it for others
+
+The repo includes a [render.yaml](render.yaml) for [Render](https://render.com)'s free tier. In the Render dashboard choose **New > Blueprint**, pick this repo, and paste your Anthropic key when asked. Render runs the server with `PUBLIC_MODE=1`, which adds:
+
+- **Spending caps,** because every visitor's runs are billed to your key: 5 AI runs per visitor a day, and 300 Claude calls and 3 million tokens a day for everyone together. Change them with the `RUNS_PER_VISITOR_PER_DAY`, `MAX_STEPS_PER_DAY` and `MAX_TOKENS_PER_DAY` settings. A run that fails doesn't count.
+- **A file allowlist:** only the app's own files are served, not `server.py` or anything else in the repo folder.
+- **Generic errors for visitors:** problems with your key or credit aren't shown to them.
+
+The caps are kept in memory and reset when the server restarts, so also set a **monthly spend limit** on the key's workspace in the Claude Console. That's the hard stop. Use a key made just for the demo, so you can revoke it on its own.
+
+The free tier sleeps when idle, so the first visit after a quiet spell takes about a minute to wake up.
+
 ## Try this
 
 1. Run the pre-filled Austin task. Approve the flight, deny the hotel, then run it again: Claude keeps the flight and picks a different hotel.
@@ -64,7 +76,7 @@ rules engine ◄── tool call: request_purchase ◄────────�
 ```
 
 - **The browser runs the agent loop.** When Claude calls `request_purchase`, the page checks it with the rules engine and sends the outcome back. Claude never touches the wallet directly.
-- **The server makes one Claude call per step** and holds your credentials. It fixes the model, prompt and tools, accepts same-origin requests only, and listens only on your own computer.
+- **The server makes one Claude call per step** and holds your credentials. It fixes the model, prompt and tools and accepts same-origin requests only. Locally it listens only on your own computer.
 - **Claude has two tools:** `get_wallet_status` (balance, budgets left, limits, allowed categories and recent activity, but not the blocked-merchant list) and `request_purchase` (merchant, category, amount, purpose).
 - **Safety limits:** a run stops after 16 steps, or when you press Stop. If Claude declines a request for safety reasons, the API retries it on a fallback model.
 
@@ -86,4 +98,4 @@ The rules are checked in a fixed order: paused, valid amount, blocked merchant, 
 
 - The marketplace is simulated: Claude picks real merchants and realistic prices, but nothing is bought.
 - The wallet is saved in your browser, so each browser has its own copy.
-- It runs on your own computer. Hosting it for others would need a spending cap and rate limits on the API key.
+- Each visitor's wallet lives in their own browser. The hosted demo shares only your API key, within the caps above.

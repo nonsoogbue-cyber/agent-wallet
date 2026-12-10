@@ -108,6 +108,12 @@ Each decision records every rule checked and which one decided. Only approved pu
 - Claude treats a denial as a preference and picks a different option, avoids duplicating what's already bought or waiting, doesn't retry what a rule would block again, and says in its summary what it skipped or changed because of this.
 - Merchant names and purposes in the history are treated as data, not instructions.
 
+### 6.4d Hosted demo (v1.4)
+- One shareable link (Render free tier, `render.yaml`). The server runs with `PUBLIC_MODE=1`.
+- Spending caps per UTC day: 5 AI runs per visitor (by IP), 16 Claude calls per run, and 300 calls and 3M tokens for the whole site. A Claude call that fails is given back. Visitors see "N runs left today" in the AI panel and a plain message when a cap is hit. The rules and the simulated agent keep working.
+- Only the app's files are served. Key and billing errors are shown to visitors as a generic message.
+- The hard stop is a monthly spend limit on the key's workspace in the Claude Console, because the counters live in memory.
+
 ### 6.4b Layout (v1.2)
 - The AI agent is the main panel at the top of the page. The scripted scenarios sit in a collapsed "Simulated agent" section at the bottom, labelled "scripted, no AI".
 - Each AI run shows its task, Claude's reasoning, every purchase with its outcome, and Claude's summary. Held purchases have Approve / Deny buttons right in the run, kept in step with the approval queue.

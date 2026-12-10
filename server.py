@@ -7,28 +7,50 @@ and sends the results back here for the next step. Claude never touches the
 wallet directly, so every purchase goes through the user's rules.
 
 The server fixes the model, system prompt and tools, so the page can't use it
-as a general-purpose proxy. It listens on 127.0.0.1 only.
+as a general-purpose proxy. By default it listens on 127.0.0.1 only.
 
 Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile.
 Run:  .venv\\Scripts\\python.exe server.py   then open http://localhost:5173
+
+Hosting it for others: set PUBLIC_MODE=1 (and HOST=0.0.0.0). That turns on
+spending caps, because every visitor's runs are billed to your key:
+  RUNS_PER_VISITOR_PER_DAY  AI runs one visitor can start a day (default 5)
+  MAX_STEPS_PER_DAY         Claude calls for everyone together a day (default 300)
+  MAX_TOKENS_PER_DAY        input + output tokens for everyone a day (default 3,000,000)
+Also set a monthly spend limit on the key's workspace in the Claude Console:
+it is the only hard stop, because these counters reset when the server restarts.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import sys
+import threading
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import anthropic
 
 ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get("PORT", "5173"))
+HOST = os.environ.get("HOST", "127.0.0.1")
+PUBLIC = os.environ.get("PUBLIC_MODE", "").strip().lower() in {"1", "true", "yes"}
 MODEL = "claude-opus-5-5"
-MAX_BODY_BYTES = 512 * 1024
-MAX_MESSAGES = 60
+MAX_BODY_BYTES = 384 * 1024
+STEPS_PER_RUN = 16                      # the page stops a run after 16 steps too
+MAX_MESSAGES = 2 * STEPS_PER_RUN + 1    # task + (assistant, tool results) per step
+
+RUNS_PER_VISITOR = int(os.environ.get("RUNS_PER_VISITOR_PER_DAY", "5"))
+MAX_STEPS_PER_DAY = int(os.environ.get("MAX_STEPS_PER_DAY", "300"))
+MAX_TOKENS_PER_DAY = int(os.environ.get("MAX_TOKENS_PER_DAY", "3000000"))
+
+# Only these files and folders are served; everything else is a 404.
+STATIC_DIRS = tuple(ROOT / d for d in ("css", "js", "docs/images", "tests"))
+STATIC_FILES = {ROOT, ROOT / "index.html"}
 
 CATEGORIES = [
     "Software", "Travel", "Food", "Office supplies",
@@ -97,6 +119,83 @@ TOOLS = [
     },
 ]
 
+class Limits:
+    """Per-day spending caps for PUBLIC_MODE, kept in memory.
+
+    A run is a request whose conversation holds only the task (one message).
+    Each visitor gets RUNS_PER_VISITOR runs a day and STEPS_PER_RUN steps for
+    each of them; everyone together gets MAX_STEPS_PER_DAY steps and
+    MAX_TOKENS_PER_DAY tokens. Days are UTC.
+    """
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.day = ""
+        self.reset()
+
+    def reset(self) -> None:
+        self.runs: dict[str, int] = {}
+        self.steps: dict[str, int] = {}
+        self.total_steps = 0
+        self.total_tokens = 0
+
+    def _roll(self) -> None:
+        today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        if today != self.day:
+            self.day = today
+            self.reset()
+
+    def runs_left(self, visitor: str) -> int | None:
+        if not PUBLIC:
+            return None
+        with self.lock:
+            self._roll()
+            if self._site_exhausted():
+                return 0
+            return max(0, RUNS_PER_VISITOR - self.runs.get(visitor, 0))
+
+    def _site_exhausted(self) -> bool:
+        return self.total_steps >= MAX_STEPS_PER_DAY or self.total_tokens >= MAX_TOKENS_PER_DAY
+
+    def take_step(self, visitor: str, new_run: bool) -> str | None:
+        """Reserve one Claude call. Returns an error message if a cap is reached."""
+        if not PUBLIC:
+            return None
+        with self.lock:
+            self._roll()
+            if self._site_exhausted():
+                return ("The demo has used today's AI budget. The rules and the simulated "
+                        "agent still work; try the AI agent again tomorrow.")
+            runs = self.runs.get(visitor, 0)
+            if new_run:
+                if runs >= RUNS_PER_VISITOR:
+                    return (f"You've used today's {RUNS_PER_VISITOR} AI runs on this demo. "
+                            "The rules and the simulated agent still work; come back tomorrow.")
+                self.runs[visitor] = runs = runs + 1
+            if self.steps.get(visitor, 0) >= max(runs, 1) * STEPS_PER_RUN:
+                return "This run has used all its steps. Start a new run."
+            self.steps[visitor] = self.steps.get(visitor, 0) + 1
+            self.total_steps += 1
+            return None
+
+    def refund(self, visitor: str, new_run: bool) -> None:
+        """Give a step (and its run) back when the Claude call failed."""
+        if not PUBLIC:
+            return
+        with self.lock:
+            self.steps[visitor] = max(0, self.steps.get(visitor, 0) - 1)
+            self.total_steps = max(0, self.total_steps - 1)
+            if new_run:
+                self.runs[visitor] = max(0, self.runs.get(visitor, 0) - 1)
+
+    def add_tokens(self, n: int) -> None:
+        if PUBLIC:
+            with self.lock:
+                self.total_tokens += n
+
+
+LIMITS = Limits()
+
 _client: anthropic.Anthropic | None = None
 
 
@@ -136,6 +235,14 @@ def agent_step(messages: list) -> dict:
 
 
 def friendly_error(exc: Exception) -> tuple[int, str]:
+    status, message = _owner_error(exc)
+    if PUBLIC and status in (401, 402, 403, 500):
+        # Visitors can't fix the server's key or billing; don't show them details.
+        return 503, "The AI agent isn't available right now. The rules and the simulated agent still work."
+    return status, message
+
+
+def _owner_error(exc: Exception) -> tuple[int, str]:
     if isinstance(exc, anthropic.AuthenticationError):
         return 401, "Anthropic credentials were rejected. Check ANTHROPIC_API_KEY and restart the server."
     if isinstance(exc, anthropic.PermissionDeniedError):
@@ -164,7 +271,28 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # Always serve fresh files while developing.
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
+
+    def visitor(self) -> str:
+        """Best guess at the visitor's IP. Behind a host's proxy the socket address
+        is the proxy's, so read the forwarded headers it sets."""
+        if PUBLIC:
+            for name in ("CF-Connecting-IP", "True-Client-IP"):
+                value = self.headers.get(name)
+                if value:
+                    return value.strip()
+            forwarded = self.headers.get("X-Forwarded-For")
+            if forwarded:
+                return forwarded.split(",")[0].strip()
+        return self.client_address[0]
+
+    def same_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        return not origin or origin in (f"http://{host}", f"https://{host}")
 
     def send_json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -175,24 +303,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/api/agent/health":
-            self.send_json(200, {"ok": True, "model": MODEL})
+        path = urlsplit(self.path).path
+        if path == "/api/agent/health":
+            self.send_json(200, {"ok": True, "model": MODEL, "public": PUBLIC,
+                                 "runs_left": LIMITS.runs_left(self.visitor())})
             return
-        # Don't serve the virtualenv or git internals.
-        first = self.path.lstrip("/").split("/", 1)[0]
-        if first in {".venv", ".git", ".claude"}:
+        # Serve only the app itself: not server.py, the virtualenv or git internals.
+        # Check the file the request really maps to, after decoding and "..".
+        target = Path(self.translate_path(self.path)).resolve()
+        allowed = target in STATIC_FILES or any(target.is_relative_to(d) for d in STATIC_DIRS)
+        if not allowed or any(part.startswith(".") for part in target.relative_to(ROOT).parts):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         super().do_GET()
+
+    def do_HEAD(self):
+        self.send_error(HTTPStatus.METHOD_NOT_ALLOWED)
 
     def do_POST(self):
         if self.path != "/api/agent/step":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         # Same-origin only: reject cross-site pages posting to this server.
-        origin = self.headers.get("Origin")
-        host = self.headers.get("Host", "")
-        if origin and origin not in (f"http://{host}",):
+        if not self.same_origin():
             self.send_json(403, {"error": "Cross-origin requests are not allowed."})
             return
         length = int(self.headers.get("Content-Length") or 0)
@@ -210,9 +343,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": f"Bad request: {exc}"})
             return
 
+        visitor = self.visitor()
+        new_run = len(messages) == 1
+        refusal = LIMITS.take_step(visitor, new_run)
+        if refusal:
+            self.send_json(429, {"error": refusal})
+            return
+
         try:
-            self.send_json(200, agent_step(messages))
+            result = agent_step(messages)
+            LIMITS.add_tokens(result["usage"]["input_tokens"] + result["usage"]["output_tokens"])
+            result["runs_left"] = LIMITS.runs_left(visitor)
+            self.send_json(200, result)
         except Exception as exc:  # noqa: BLE001 - reported to the page as JSON
+            LIMITS.refund(visitor, new_run)
             status, message = friendly_error(exc)
             self.log_message("agent step failed: %s", exc)
             self.send_json(status, {"error": message})
@@ -220,10 +364,13 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main() -> None:
     has_key = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
-    print(f"Agent Wallet on http://localhost:{PORT}  (model {MODEL})")
+    print(f"Agent Wallet on http://localhost:{PORT}  (model {MODEL})", flush=True)
+    if PUBLIC:
+        print(f"Public mode on {HOST}: {RUNS_PER_VISITOR} AI runs per visitor a day, "
+              f"{MAX_STEPS_PER_DAY} Claude calls and {MAX_TOKENS_PER_DAY:,} tokens a day in total.", flush=True)
     if not has_key:
-        print("Note: ANTHROPIC_API_KEY is not set. The AI agent will work only if an `ant auth login` profile exists.")
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        print("Note: ANTHROPIC_API_KEY is not set. The AI agent will work only if an `ant auth login` profile exists.", flush=True)
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
