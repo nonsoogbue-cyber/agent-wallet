@@ -493,7 +493,45 @@
       monthly_budget_left: left(r.monthlyBudget, s.month),
       purchases_left_this_hour: Math.max(0, r.maxPerHour - s.lastHour),
       allowed_categories: r.allowedCategories.slice(),
+      recent_activity: recentActivity(now),
     };
+  }
+
+  // The last week's purchases (newest first, at most 20), with the owner's
+  // decisions, so the agent doesn't rebuy what was denied or is still waiting.
+  const OUTCOME = {
+    approved: 'bought',
+    pending: 'waiting for the owner’s approval',
+    blocked: 'blocked by a rule',
+    denied: 'denied by the owner',
+  };
+  function recentActivity(now) {
+    const WEEK = 7 * 24 * 60 * 60 * 1000;
+    return state.transactions
+      .filter(t => now - t.createdAt < WEEK)
+      .slice(0, 20)
+      .map(t => {
+        const item = {
+          when: agoText(now - t.createdAt),
+          merchant: t.merchant,
+          category: t.category,
+          amount: t.amount,
+          purpose: t.purpose,
+          outcome: OUTCOME[t.status] || t.status,
+          requested_by: originText(originOf(t)),
+        };
+        if (t.status === 'approved' && t.reason === 'Approved by you') item.outcome = 'bought after the owner approved it';
+        if (t.status === 'blocked') item.reason = t.reason;
+        return item;
+      });
+  }
+  function agoText(ms) {
+    const m = Math.round(ms / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} h ago`;
+    return `${Math.round(h / 24)} days ago`;
   }
 
   function setExternalBusy(on) {

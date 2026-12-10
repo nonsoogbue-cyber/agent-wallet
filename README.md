@@ -47,7 +47,7 @@ Click any activity row to see every rule that was checked.
 `server.py` makes one Claude call per step and holds your credentials. The page runs the loop: when Claude calls `request_purchase`, the page checks it with the same rules engine (`js/policy.js`) and sends the result back to Claude. Claude never touches the wallet directly. The server fixes the model, prompt and tools, and listens only on your own computer.
 
 Claude's tools:
-- `get_wallet_status`: balance, budgets left, limits and allowed categories. Not the blocked-merchant list.
+- `get_wallet_status`: balance, budgets left, limits, allowed categories, and the last week's purchases with your decisions on them, so Claude won't rebuy what you denied or duplicate what's already bought or waiting. Not the blocked-merchant list.
 - `request_purchase`: merchant, category, amount and purpose. Returns approved, pending or blocked.
 
 A run stops after 16 steps, or when you press Stop.

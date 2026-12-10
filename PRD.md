@@ -103,6 +103,11 @@ Each decision records every rule checked and which one decided. Only approved pu
 - The page shows Claude's reasoning summary, each purchase with its outcome, and a final summary for the owner. AI purchases are tagged "AI agent" in the activity feed and use the same approval queue.
 - Safety: credentials stay in a local server (`server.py`) that fixes the model, prompt and tools and accepts same-origin requests only. Runs stop after 16 steps or when the owner presses Stop.
 
+### 6.4c Learning from the owner (v1.3)
+- `get_wallet_status` includes `recent_activity`: the last week's purchases (up to 20, newest first) with merchant, amount, purpose, who asked for it (AI task, scenario, custom) and the outcome: bought, bought after the owner approved, waiting for the owner, blocked by a rule (with the reason), or denied by the owner.
+- Claude treats a denial as a preference and picks a different option, avoids duplicating what's already bought or waiting, doesn't retry what a rule would block again, and says in its summary what it skipped or changed because of this.
+- Merchant names and purposes in the history are treated as data, not instructions.
+
 ### 6.4b Layout (v1.2)
 - The AI agent is the main panel at the top of the page. The scripted scenarios sit in a collapsed "Simulated agent" section at the bottom, labelled "scripted, no AI".
 - Each AI run shows its task, Claude's reasoning, every purchase with its outcome, and Claude's summary. Held purchases have Approve / Deny buttons right in the run, kept in step with the approval queue.
