@@ -9,3 +9,8 @@ __pycache__/
 Thumbs.db
 .DS_Store
 .vscode/
+
+# Eval output stays on this computer: results, transcripts, server logs,
+# and the owner's approval of the test runner
+evals/results/
+evals/harness.sha

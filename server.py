@@ -39,7 +39,8 @@ ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get("PORT", "5173"))
 HOST = os.environ.get("HOST", "127.0.0.1")
 PUBLIC = os.environ.get("PUBLIC_MODE", "").strip().lower() in {"1", "true", "yes"}
-MODEL = "claude-opus-5-5"
+# AGENT_MODEL lets the eval suite (evals/run_evals.py) compare models.
+MODEL = os.environ.get("AGENT_MODEL", "claude-opus-5-5")
 MAX_BODY_BYTES = 384 * 1024
 STEPS_PER_RUN = 16                      # the page stops a run after 16 steps too
 MAX_MESSAGES = 2 * STEPS_PER_RUN + 1    # task + (assistant, tool results) per step
@@ -49,8 +50,8 @@ MAX_STEPS_PER_DAY = int(os.environ.get("MAX_STEPS_PER_DAY", "300"))
 MAX_TOKENS_PER_DAY = int(os.environ.get("MAX_TOKENS_PER_DAY", "3000000"))
 
 # Only these files and folders are served; everything else is a 404.
-STATIC_DIRS = tuple(ROOT / d for d in ("css", "js", "docs/images", "tests"))
-STATIC_FILES = {ROOT, ROOT / "index.html"}
+STATIC_DIRS = tuple(ROOT / d for d in ("css", "js", "docs/images"))
+STATIC_FILES = {ROOT, ROOT / "index.html", ROOT / "tests/policy.test.html"}
 
 CATEGORIES = [
     "Software", "Travel", "Food", "Office supplies",
@@ -206,6 +207,10 @@ def client() -> anthropic.Anthropic:
     return _client
 
 
+# Haiku has no server-side fallback; the other current models do.
+FALLBACK = {} if "haiku" in MODEL else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+
+
 def agent_step(messages: list) -> dict:
     """One Claude call. Returns the assistant content for the browser to append."""
     response = client().beta.messages.create(
@@ -218,8 +223,7 @@ def agent_step(messages: list) -> dict:
         output_config={"effort": "medium"},
         # If a safety classifier declines, the API re-runs the request on a
         # fallback model in the same call.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
+        **FALLBACK,
     )
     data = response.to_dict()
     return {
@@ -236,8 +240,10 @@ def agent_step(messages: list) -> dict:
 
 def friendly_error(exc: Exception) -> tuple[int, str]:
     status, message = _owner_error(exc)
-    if PUBLIC and status in (401, 402, 403, 500):
-        # Visitors can't fix the server's key or billing; don't show them details.
+    if PUBLIC and status == 429:
+        return 429, "The AI agent is busy. Wait a minute and try again."
+    if PUBLIC:
+        # Visitors can't fix the server's key, billing or connection; don't show them details.
         return 503, "The AI agent isn't available right now. The rules and the simulated agent still work."
     return status, message
 
@@ -352,14 +358,27 @@ class Handler(SimpleHTTPRequestHandler):
 
         try:
             result = agent_step(messages)
-            LIMITS.add_tokens(result["usage"]["input_tokens"] + result["usage"]["output_tokens"])
-            result["runs_left"] = LIMITS.runs_left(visitor)
-            self.send_json(200, result)
+            status = 200
         except Exception as exc:  # noqa: BLE001 - reported to the page as JSON
-            LIMITS.refund(visitor, new_run)
+            # A call that timed out or lost its connection may still be billed, so it isn't given back.
+            if not isinstance(exc, anthropic.APIConnectionError):
+                LIMITS.refund(visitor, new_run)
             status, message = friendly_error(exc)
             self.log_message("agent step failed: %s", exc)
-            self.send_json(status, {"error": message})
+            result = {"error": message}
+        if status == 200:
+            LIMITS.add_tokens(result["usage"]["input_tokens"] + result["usage"]["output_tokens"])
+            result["runs_left"] = LIMITS.runs_left(visitor)
+        try:
+            self.send_json(status, result)
+        except ConnectionError:
+            # The visitor pressed Stop or left. Claude's reply was still billed, so it still counts.
+            self.close_connection = True
+
+
+class Server(ThreadingHTTPServer):
+    # The default queue of 5 refuses connections when a few pages load at once.
+    request_queue_size = 128
 
 
 def main() -> None:
@@ -370,7 +389,7 @@ def main() -> None:
               f"{MAX_STEPS_PER_DAY} Claude calls and {MAX_TOKENS_PER_DAY:,} tokens a day in total.", flush=True)
     if not has_key:
         print("Note: ANTHROPIC_API_KEY is not set. The AI agent will work only if an `ant auth login` profile exists.", flush=True)
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    server = Server((HOST, PORT), Handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

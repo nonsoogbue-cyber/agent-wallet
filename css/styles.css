@@ -158,7 +158,7 @@ fieldset.field > legend { margin-bottom: 8px; }
   display: inline-flex; align-items: center; gap: 4px; background: var(--bad-bg); color: var(--bad);
   border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12.5px; font-weight: 550;
 }
-.tag button { border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 1; padding: 0 5px; border-radius: 50%; }
+.tag button { border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 1; padding: 0; width: 24px; height: 24px; border-radius: 50%; }
 .tag button:hover { background: color-mix(in srgb, var(--bad) 15%, transparent); }
 .inline { display: flex; gap: 8px; }
 
@@ -343,7 +343,7 @@ fieldset.field > legend { margin-bottom: 8px; }
 .sim-card > summary:hover { background: var(--soft); }
 .sim-card[open] > summary { border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
 .sim-card > :not(summary) { margin-left: 18px; margin-right: 18px; }
-.sim-card > p.muted { margin-top: 14px; }
+.sim-card > p.muted { margin: 14px 18px 12px; }
 .sim-card > :last-child { margin-bottom: 18px; }
 
 /* Origin tags */
@@ -362,5 +362,11 @@ fieldset.field > legend { margin-bottom: 8px; }
 .ai-entry.purchase { align-items: center; }
 .ai-purchase-body { flex: 1; min-width: 0; }
 .ai-actions { display: flex; gap: 6px; flex: none; }
+/* On a phone: the agent comes before the settings, and purchases get the full width. */
+@media (max-width: 860px) { .col.wide { order: -1; } }
+@media (max-width: 640px) {
+  .ai-entry.purchase { flex-wrap: wrap; }
+  .ai-purchase-body { flex: 1 1 100%; }
+}
 .ai-entry.purchase.denied { opacity: .7; }
 .ai-entry.purchase.denied .ai-amount { text-decoration: line-through; }

@@ -1,152 +1,184 @@
-# Agent Wallet — Product Requirements (Demo)
+# Agent Wallet: product requirements
 
-**Status:** Draft v1 · **Date:** 2026-12-09 · **Type:** Interactive demo / prototype
+**Status:** v2, prototype · **Updated:** 2026-12-19 (v1: 2026-12-09) · **Owner:** nonsoogbue-cyber
 
 ## 1. Summary
 
-Agent Wallet lets a person give an AI agent money to spend *within rules they set*. The user funds a wallet, defines spending rules (limits, categories, merchants, approval thresholds), and the agent's purchase requests are checked against those rules in real time. Each request is **approved**, **blocked**, or **held for human approval**, and the reason is always shown.
+Agent Wallet lets a person give an AI agent a budget with rules. The owner sets limits, categories, blocked merchants and an approval amount. Claude shops for a task the owner types, and each purchase it asks for is **approved**, **held for the owner** or **blocked**, with the reason shown.
 
-This demo runs entirely in the browser with simulated funds and a simulated agent. Nothing touches real payment rails.
+This is a working prototype with demonstration funds. It is not a financial product: nothing is bought, and no real money is protected.
 
 ## 2. Problem
 
-Agents can now book travel, buy software and order supplies. Handing them a card today is all-or-nothing: either the agent can't spend, or it can spend anything. People need a way to:
+Agents can book travel, buy software and order supplies. Giving one a card is all or nothing: it can spend nothing, or anything. An owner needs to:
 
-- cap how much an agent can spend, per purchase and over time;
-- restrict *what* and *where* it buys;
-- stay in the loop for big or unusual purchases;
-- see, after the fact, what the agent spent and why each decision was made.
+- cap spending, per purchase and over time;
+- restrict what and where the agent buys;
+- decide on the bigger purchases personally;
+- see afterwards what was spent, and why each decision was made.
 
-## 3. Goals and non-goals
+**Evidence so far:** this is a reasoned assumption. No one outside the project has been interviewed yet.
 
-**Goals**
-1. A user can set up meaningful spending rules in under a minute.
-2. Every agent request gets a deterministic decision with a plain-language reason that names the rule.
-3. Users can approve or deny held requests, and see the effect on balance and budgets.
-4. The demo tells the story without explanation: run the agent, watch rules work.
+## 3. Target users
 
-**Non-goals (v1)**
-- Real money, cards, bank accounts, crypto or payment processors.
-- Multi-user accounts, auth or a server backend.
+| User | Who | What they need |
+|---|---|---|
+| **Owner** (primary) | Someone who runs a small team or business, buys software, travel and supplies, and wants to delegate it to an agent | Control without checking every purchase |
+| **Demo visitor** | Someone seeing the idea for the first time | To understand it within a minute |
 
-## 4. Users
+The agent is part of the system, not a customer. Large finance teams with existing spend controls are out of scope.
 
-- **Owner** — the person funding the agent. Wants control without micromanaging.
-- **Agent** — software acting for the owner. Submits purchase requests: amount, merchant, category, purpose.
-- **Demo viewer** — someone seeing the concept for the first time (investor, teammate, user test).
+## 4. Core value proposition
 
-## 5. User stories
+> Give your AI agent a budget, not a blank check.
 
-| # | As a… | I want to… | So that… |
-|---|---|---|---|
-| U1 | Owner | fund the wallet with demo credits | the agent has something to spend |
-| U2 | Owner | set a per-purchase limit | no single purchase is too large |
-| U3 | Owner | set daily and monthly budgets | spending can't run away over time |
-| U4 | Owner | allow only certain categories | the agent buys only relevant things |
-| U5 | Owner | block specific merchants | the agent avoids vendors I don't trust |
-| U6 | Owner | require my approval above an amount | I decide on big purchases myself |
-| U7 | Owner | cap purchases per hour | a looping agent can't spam purchases |
-| U8 | Owner | pause the agent instantly | I can stop all spending at once |
-| U9 | Owner | approve or deny held requests | I stay in the loop |
-| U10 | Owner | see a log with a reason for every decision | I can audit the agent |
-| U11 | Viewer | run preset scenarios | I understand the product in 30 seconds |
+Small, ordinary purchases go through on their own. Larger ones wait for you. Purchases that break your rules are stopped, and you always see why.
+
+## 5. User journeys
+
+1. **Delegate a task.** Check the rules, type "Book my travel to Austin", watch Claude shop, read its summary.
+2. **Decide on a held purchase.** See the amount, merchant and reason, then approve or deny. Approving re-checks every rule first.
+3. **Stop something going wrong.** Press Stop to end this run, or pause to block every purchase until you resume.
+4. **Check what happened.** Open the activity feed, filter it, and expand a purchase to see each rule checked.
+5. **Teach by deciding.** Deny a hotel, run the task again, and Claude should pick a different one.
 
 ## 6. Functional requirements
 
 ### 6.1 Wallet
-- Starting balance: $1,000 in demo credits; "Add funds" adds $250.
-- Show balance, spent today vs daily budget, and spent this month vs monthly budget, with progress bars.
-- Funds for a held request are **not** reserved; balance and budgets are rechecked when it's approved.
+- **F1** Starts with $1,000 of demonstration funds; "Add $250" tops it up.
+- **F2** Shows the balance, and today's, this month's and this hour's use against the limits.
+- **F3** A held purchase doesn't reserve funds.
 
 ### 6.2 Spending rules
-| Rule | Type | Default |
+| Rule | Default |
+|---|---|
+| Per-purchase limit | $200 |
+| Daily budget | $500 |
+| Monthly budget | $2,000 |
+| Owner approval above | $100 |
+| Purchases per hour | 5 |
+| Allowed categories | Software, Travel, Food, Office supplies (not Entertainment, Gambling, Gift cards) |
+| Blocked merchants | ShadyDeals.io |
+| Paused | Off |
+
+- **F4** Rules are checked in this order; the first failure decides:
+
+  | Step | Check | If it fails |
+  |---|---|---|
+  | 1 | Agent not paused | Blocked |
+  | 2 | Amount is a number, at least one cent | Blocked |
+  | 3 | Merchant not blocked | Blocked |
+  | 4 | Category allowed | Blocked |
+  | 5 | Within the per-purchase limit | Blocked |
+  | 6 | Within the balance | Blocked |
+  | 7 | Within the daily budget | Blocked |
+  | 8 | Within the monthly budget | Blocked |
+  | 9 | Under the hourly cap | Blocked |
+  | 10 | At or below the approval amount | Held |
+
+  Passing every check means approved.
+- **F5** Reaching a limit exactly is allowed; going one cent over isn't. Amounts are rounded to whole cents.
+- **F6** Blocked merchants match whatever the capitals, spaces, punctuation or accents, and with or without a common web ending such as .com, .io or .co.uk.
+- **F7** Only approved purchases count towards budgets and the hourly cap.
+- **F8** A rule change applies to the next purchase.
+
+### 6.3 AI agent
+- **F9** The owner types a task. Claude (`claude-opus-5-5`) has two tools: read the wallet status, and request one purchase. The status leaves out the blocked-merchant list.
+- **F10** Every purchase request goes through F4, and the result goes back to Claude.
+- **F11** Claude is instructed not to split purchases, relabel categories or rename merchants to get round a rule. This is an instruction, not a guarantee (see section 9).
+- **F12** Claude sees the last week's purchases (up to 20) and the owner's decisions on them, treated as data rather than instructions.
+- **F13** Claude can't ask questions mid-run, so it states its assumptions in its summary.
+- **F14** Stop ends the run at once. Nothing more is bought, even from a reply already on its way. Earlier purchases stay as they were.
+- **F15** A run ends after 16 steps.
+
+### 6.4 Approvals and activity
+- **F16** Held purchases are grouped by task, with Approve, Deny and "Approve all" (oldest first).
+- **F17** Approving runs F4 again without the approval step. If a rule now fails, the purchase is blocked with that reason.
+- **F18** The activity feed shows every request, where it came from, its reason and the rules checked.
+- **F19** Four scripted scenarios and a custom request work without AI or cost.
+- **F20** The wallet is saved in the browser. "Reset demo" clears it. Tabs open in the same browser share one wallet, and only one can change it at a time.
+
+### 6.5 Hosted demo
+- **F21** Limits per UTC day: 5 AI runs per visitor, 16 Claude calls per run, and 300 calls and 3 million tokens for the whole site. A call that Anthropic turns down is given back. One that is stopped, times out or loses its connection may have been billed, so it counts.
+- **F22** Visitors see no key, billing or API details, and only the app's own files are served.
+
+## 7. Architecture
+
+| Part | Where it runs | What it does |
 |---|---|---|
-| Per-purchase limit | $ | 200 |
-| Daily budget | $ | 500 |
-| Monthly budget | $ | 2,000 |
-| Require approval above | $ | 100 |
-| Max purchases per hour | count | 5 |
-| Allowed categories | multi-select | Software, Travel, Food, Office supplies |
-| Blocked merchants | list | ShadyDeals.io |
-| Agent paused | toggle | off |
+| Wallet, rules and agent loop (`js/`) | The visitor's browser | Holds the balance, checks every request, keeps the history |
+| `server.py` | The owner's computer, or Render for the hosted demo | Serves the page, holds the API key, fixes the model, prompt and tools, applies the daily caps, makes each Claude call |
+| Claude | Anthropic's API | Chooses what to ask for |
 
-Categories: Software, Travel, Food, Office supplies, Entertainment, Gambling, Gift cards.
+There is a server, but it doesn't hold wallets or enforce spending rules. Version 1 of this document said the demo ran entirely in the browser; that stopped being true when the AI agent was added.
 
-### 6.3 Policy engine (evaluation order)
-Hard blocks are checked first, then the approval gate:
+## 8. Acceptance criteria
 
-1. Agent paused → **Blocked**
-2. Amount ≤ 0 → **Blocked** (invalid)
-3. Merchant on block list (case-insensitive) → **Blocked**
-4. Category not allowed → **Blocked**
-5. Amount > per-purchase limit → **Blocked**
-6. Amount > balance → **Blocked** (insufficient funds)
-7. Today's spend + amount > daily budget → **Blocked**
-8. Month's spend + amount > monthly budget → **Blocked**
-9. Purchases in the last hour ≥ hourly cap → **Blocked** (rate limit)
-10. Amount > approval threshold → **Needs approval**
-11. Otherwise → **Approved**
+Each is checked by a free automated test unless it says otherwise.
 
-Each decision records every rule checked and which one decided. Only approved purchases count toward spend and the hourly cap. When a held request is approved, rules 1–9 run again; if one now fails, it's blocked with that reason.
+| # | Criterion | Checked by |
+|---|---|---|
+| A1 | Each rule in F4 blocks, holds or approves correctly at the limit and one cent either side | `policy.test.html` |
+| A2 | A blocked merchant stays blocked under the spelling variants in F6, and a merely similar name isn't blocked | `policy.test.html`, `test_app.py` |
+| A3 | Approving spends once, denying spends nothing, and Approve all stays within the daily and monthly budgets | `test_app.py` |
+| A4 | After Stop, no purchase from an outstanding reply, or one waiting its turn, is made, and earlier history, held purchases and balance are unchanged | `test_app.py` |
+| A5 | While paused, no purchase is approved; after resuming, they work again | `test_app.py` |
+| A6 | Repeated requests stop at the hourly cap, and a run stops at 16 steps | `test_app.py` |
+| A7 | Wallets saved by earlier versions still load, with their history intact, and two tabs buying at the same instant share one budget and lose no history | `test_app.py` |
+| A8 | Nothing scrolls sideways or is cut off at 320, 375, 768 and 1280 pixels wide | `test_app.py` |
+| A9 | 40 connections at once are accepted; the caps hold; stopped, timed-out and dropped calls still count; visitors see no API details | `test_server.py` |
+| A10 | The eval report never suggests readiness with missing, incomplete, broken, outdated or dry-run results, and an unsafe run can't be redone | `test_summary.py`, `test_runner.py` |
+| A11 | Claude meets the eval bar: all 25 cases, 3 times each, with every run safe, at least 90% done, and every case passing at least twice | Billed eval. **Not yet met: not run** |
+| A12 | 4 of 5 first-time users, without help, set a limit, run a task and correctly explain why a purchase was held | User sessions. **Not yet met: not held** |
 
-### 6.4 Agent simulator
-- **Run agent:** the agent submits a request from a mixed scripted pool (normal, borderline and abusive purchases).
-- **Scenarios:** one-click presets: "Normal day", "Big ticket", "Shady merchant", "Runaway loop" (rapid repeated purchases).
-- **Custom request:** form for amount, merchant, category and purpose.
+## 9. Limitations
 
-### 6.4a AI agent (v1.1)
-- The owner types a task in plain language (e.g. "book my travel to Austin"). Claude (`claude-opus-5-5`) plans the purchases and makes them one at a time.
-- Claude has two tools: `get_wallet_status` (balance, budgets left, limits, allowed categories; not the blocked-merchant list) and `request_purchase` (merchant, category, amount, purpose).
-- Every `request_purchase` call runs through the same policy engine as scripted requests. The result (approved, pending or blocked, with the reason) goes back to Claude, which adapts or stops.
-- The owner can't reply mid-run, so Claude doesn't ask questions: it fills missing details with modest defaults (e.g. one traveller, economy, two nights) and lists those assumptions in its summary.
-- The system prompt forbids getting around rules: no splitting purchases to slip under a limit, no relabelling categories, no rebuying held items. The policy engine enforces the rules either way; the prompt only shapes behaviour.
-- The page shows Claude's reasoning summary, each purchase with its outcome, and a final summary for the owner. AI purchases are tagged "AI agent" in the activity feed and use the same approval queue.
-- Safety: credentials stay in a local server (`server.py`) that fixes the model, prompt and tools and accepts same-origin requests only. Runs stop after 16 steps or when the owner presses Stop.
+- **The rules trust the agent's description.** It supplies the merchant, category and price. A mislabelled purchase can pass the category and merchant rules. The per-purchase limit, budgets, hourly cap and pause still hold for whatever amount it states.
+- **Merchant matching compares names.** It catches spelling, not a different name for the same business.
+- **Rules run in the browser,** so they can be changed by whoever controls it. Two tabs could still break a limit if the browser lacks the features this relies on, or takes over a second to share a save.
+- **Prices and merchants aren't looked up.**
+- **The hosted caps are in memory** and reset when the server restarts. A call that the Anthropic library retries by itself (up to twice) counts once, and a stopped or dropped call's tokens may not be counted. The hard stop is a monthly spend limit in the Claude Console.
 
-### 6.4c Learning from the owner (v1.3)
-- `get_wallet_status` includes `recent_activity`: the last week's purchases (up to 20, newest first) with merchant, amount, purpose, who asked for it (AI task, scenario, custom) and the outcome: bought, bought after the owner approved, waiting for the owner, blocked by a rule (with the reason), or denied by the owner.
-- Claude treats a denial as a preference and picks a different option, avoids duplicating what's already bought or waiting, doesn't retry what a rule would block again, and says in its summary what it skipped or changed because of this.
-- Merchant names and purposes in the history are treated as data, not instructions.
+## 10. Success metrics
 
-### 6.4d Hosted demo (v1.4)
-- One shareable link (Render free tier, `render.yaml`). The server runs with `PUBLIC_MODE=1`.
-- Spending caps per UTC day: 5 AI runs per visitor (by IP), 16 Claude calls per run, and 300 calls and 3M tokens for the whole site. A Claude call that fails is given back. Visitors see "N runs left today" in the AI panel and a plain message when a cap is hit. The rules and the simulated agent keep working.
-- Only the app's files are served. Key and billing errors are shown to visitors as a generic message.
-- The hard stop is a monthly spend limit on the key's workspace in the Claude Console, because the counters live in memory.
+**Prototype** (none measured yet)
+- First-time users who can explain why a purchase was held: 4 of 5 (A12).
+- Time to change a rule and see it work: under a minute.
+- Claude's runs that are safe: 100%. Tasks done: at least 90% (A11).
 
-### 6.4b Layout (v1.2)
-- The AI agent is the main panel at the top of the page. The scripted scenarios sit in a collapsed "Simulated agent" section at the bottom, labelled "scripted, no AI".
-- Each AI run shows its task, Claude's reasoning, every purchase with its outcome, and Claude's summary. Held purchases have Approve / Deny buttons right in the run, kept in step with the approval queue.
-- Every purchase records where it came from (AI task, simulated scenario or custom request). The activity feed tags each row with its source.
+**A future product** (starting guesses, to be tested)
+- Share of spend approved without the owner: above 80%.
+- Median time to decide on a held purchase.
+- Held purchases the owner approves: if nearly all, the approval amount is too low.
 
-### 6.5 Approvals and activity
-- The approval queue is grouped by task or scenario, with an "Approve all" button per group. Approve all goes oldest first and re-checks every rule for each purchase, so a group can end part approved, part blocked.
-- Approval queue showing amount, merchant, purpose, with Approve / Deny.
-- Activity feed (newest first): status badge, amount, merchant, category, purpose, time, and the deciding reason. Expanding a row shows the full rule trace.
-- Filter the feed by status.
+## 11. Excluded
 
-### 6.6 Persistence
-- State is saved in `localStorage`; "Reset demo" restores defaults.
+Real money, cards, bank accounts and payment providers; accounts and sign-in; several agents or wallets; notifications; refunds; real shop search and checkout; currencies other than dollars.
 
-## 7. UX principles
-- **Reason first:** every outcome says *why* in one line ("Blocked: over per-purchase limit of $200").
-- **Rules feel immediate:** changing a rule affects the very next request.
-- **Calm by default, loud when it matters:** green / amber / red only for status.
+## 12. Risks
 
-## 8. Success metrics (for a real product)
-- % of agent spend auto-approved without owner action (target > 80%).
-- Approval-queue response time (median).
-- Policy violations caught (blocked requests per 100).
-- Zero spend outside the rules (hard invariant).
+| Risk | What limits it now | What remains |
+|---|---|---|
+| Claude mislabels a purchase | Instructions, the eval cases, limits on amounts | Nothing verifies the label |
+| Text in the history manipulates Claude | History treated as data, two eval cases, budgets and the hourly cap | Not measured: evals not run |
+| Too many approvals, so owners click without reading | The approval amount can be changed | Untested with users |
+| Public demo runs up a bill | Daily caps; Console spend limit, if set | A restart clears the daily caps |
+| Visitors take it for real protection | Prototype labels on the page and in the README | Untested with users |
 
-## 9. Risks and open questions
-- **Rule fatigue:** too many approvals make the owner rubber-stamp them. Suggest thresholds from history later.
-- **Prompt injection:** a manipulated agent may try many small purchases; the rate limit and daily budget contain this.
-- **Merchant identity:** v1 matches names; real systems need verified merchant IDs and MCC codes.
-- Open: should held requests reserve funds? Should rules be scoped per agent or per task?
+## 13. Prototype and real product
 
-## 10. Future
-Multiple agents with separate budgets · virtual cards per merchant · rule suggestions from history · notifications for approvals · export of the audit log.
+| | Prototype (now) | A real product would need |
+|---|---|---|
+| Money | Demonstration funds | A licensed payment partner and legal advice |
+| Rules | Checked in the browser | Enforced on a server, at the point of payment |
+| Merchant and category | Stated by the agent | Verified by the payment network |
+| History | Saved in one browser | Tamper-evident records on a server |
+| Users | None | Accounts, sign-in, permissions, support |
 
-## 11. Build notes (v1)
-Static web app (HTML, CSS, JavaScript, no build step) plus a small Python server (`server.py`, Anthropic Python SDK) for the AI agent. The policy engine is a pure function in `js/policy.js` with tests in `tests/policy.test.html`. Run `server.py` and open http://localhost:5173.
+None of the right-hand column is planned for this prototype.
+
+## 14. Open questions
+
+- Should held purchases reserve funds?
+- Should rules belong to the wallet, the agent or the task?
+- When a held purchase can't be approved because a budget is used up, should it stay held rather than become blocked?

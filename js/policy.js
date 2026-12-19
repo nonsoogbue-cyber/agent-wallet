@@ -29,6 +29,22 @@
     });
   }
 
+  // Whole cents, so sums like 0.1 + 0.2 can't push a purchase over a budget.
+  function cents(n) { return Math.round(n * 100) / 100; }
+
+  // "Shady Deals", "SHADY-DEALS" and "www.shadydeals.com" are all ShadyDeals.io.
+  // Names are typed by the agent, so this catches spelling, not a false name.
+  // Returns the name with and without its web ending; any overlap is a match.
+  function merchantKeys(name) {
+    const lower = String(name || '').trim().toLowerCase();
+    const full = lower.normalize('NFKD').replace(/\p{M}/gu, '')
+      .replace(/^https?:\/\//, '').replace(/^www\./, '')
+      .replace(/^([^\s/]+\.[a-z]{2,})[/?#].*$/, '$1');
+    const short = full.replace(/\s(com|io|net|org)$/, '').replace(/\.(com|io|co\.uk|uk|co|net|org|ai|app|dev|shop|store|online|biz|info|us|eu|ca|de|fr)$/, '');
+    const keys = [full, short].map(s => s.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+    return keys.length ? keys : [lower].filter(Boolean);
+  }
+
   function sameDay(a, b) {
     const x = new Date(a), y = new Date(b);
     return x.getFullYear() === y.getFullYear() &&
@@ -50,7 +66,7 @@
       if (sameMonth(at, now)) month += t.amount;
       if (now - at < HOUR && at <= now) lastHour += 1;
     }
-    return { today, month, lastHour };
+    return { today: cents(today), month: cents(month), lastHour };
   }
 
   /**
@@ -65,9 +81,9 @@
   function evaluate(req, rules, wallet, now, opts) {
     opts = opts || {};
     const spend = spendSummary(wallet.transactions, now);
-    const amount = Number(req.amount);
+    const amount = cents(Number(req.amount));
     const merchant = String(req.merchant || '').trim();
-    const blocked = (rules.blockedMerchants || []).map(m => m.trim().toLowerCase()).filter(Boolean);
+    const blocked = (rules.blockedMerchants || []).flatMap(merchantKeys);
 
     const checks = [
       {
@@ -82,7 +98,7 @@
       },
       {
         rule: 'merchant', label: 'Merchant not blocked',
-        fail: () => blocked.includes(merchant.toLowerCase()),
+        fail: () => merchantKeys(merchant).some(k => blocked.includes(k)),
         why: () => `${merchant} is on your blocked list`,
       },
       {
@@ -102,12 +118,12 @@
       },
       {
         rule: 'daily', label: `Daily budget (${money(spend.today)} of ${money(rules.dailyBudget)} used)`,
-        fail: () => spend.today + amount > rules.dailyBudget,
+        fail: () => cents(spend.today + amount) > rules.dailyBudget,
         why: () => `Would exceed daily budget: ${money(spend.today)} of ${money(rules.dailyBudget)} already spent`,
       },
       {
         rule: 'monthly', label: `Monthly budget (${money(spend.month)} of ${money(rules.monthlyBudget)} used)`,
-        fail: () => spend.month + amount > rules.monthlyBudget,
+        fail: () => cents(spend.month + amount) > rules.monthlyBudget,
         why: () => `Would exceed monthly budget: ${money(spend.month)} of ${money(rules.monthlyBudget)} already spent`,
       },
       {

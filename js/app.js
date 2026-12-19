@@ -18,27 +18,86 @@
     };
   }
 
-  function load() {
+  // The saved wallet, or null if there isn't a readable one.
+  function readSaved() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return freshState();
+      if (!raw) return null;
       const s = JSON.parse(raw);
       s.rules = Object.assign({}, DEFAULT_RULES, s.rules);
       s.transactions = Array.isArray(s.transactions) ? s.transactions : [];
       if (typeof s.balance !== 'number') s.balance = START_BALANCE;
       return s;
     } catch (e) {
-      return freshState();
+      return null;
     }
   }
 
-  let state = load();
+  let state = readSaved() || freshState();
+  let saving = true; // false once the browser refuses to save: then only this tab's copy is right
   let filter = 'all';
   let busy = false;
   const expanded = new Set();
 
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* storage may be off */ }
+    if (!saving) return; // a late success would overwrite newer history from another tab
+    state.version = `${Date.now()}-${Math.random()}`;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { saving = false; }
+  }
+
+  // The latest wallet's version, kept in IndexedDB. A tab can be let in before the last
+  // tab's localStorage write reaches it, but IndexedDB is always up to date, so comparing
+  // the two shows whether to wait. If IndexedDB is unavailable, this does nothing.
+  const versions = new Promise((resolve) => {
+    try {
+      const open = indexedDB.open(STORE_KEY, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('version');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => resolve(null);
+      setTimeout(() => resolve(null), 1000); // never let a stuck database hold up the wallet
+    } catch (e) { resolve(null); }
+  });
+
+  async function latestVersion(set) {
+    const db = await versions;
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      try {
+        const t = db.transaction('version', set ? 'readwrite' : 'readonly');
+        const r = set ? t.objectStore('version').put(set, 'latest') : t.objectStore('version').get('latest');
+        t.oncomplete = () => resolve(r.result);
+        t.onabort = () => resolve(undefined);
+      } catch (e) { resolve(undefined); }
+    });
+  }
+
+  // Every change goes through here. The browser lets one tab in at a time, and that
+  // tab starts from the latest saved wallet, so two tabs can't both spend the same
+  // budget or overwrite each other's history. Changes run in the order they're made.
+  async function change(fn) {
+    let started = false;
+    const go = async () => {
+      started = true;
+      if (saving) {
+        const latest = await latestVersion();
+        let saved = readSaved();
+        // Give up after a second: the saved wallet may have been cleared by hand.
+        for (const end = Date.now() + 1000; latest && (!saved || saved.version !== latest) && Date.now() < end; saved = readSaved()) {
+          await new Promise(r => setTimeout(r, 5));
+        }
+        state = saved || state;
+      }
+      const result = fn();
+      if (saving && state.version) await latestVersion(state.version);
+      return result;
+    };
+    if (!navigator.locks) return go();
+    try {
+      return await navigator.locks.request(STORE_KEY, go);
+    } catch (e) {
+      if (started) throw e;
+      return go(); // some browsers refuse locks when site data is blocked
+    }
   }
 
   // ---------- actions ----------
@@ -56,7 +115,12 @@
     return 'Custom request';
   }
 
-  function submit(req, source, origin) {
+  // cancelled: checked once it's this purchase's turn, so Stop also covers one that is queued.
+  function submit(req, source, origin, cancelled) {
+    return change(() => (cancelled && cancelled() ? null : submitNow(req, source, origin)));
+  }
+
+  function submitNow(req, source, origin) {
     const now = Date.now();
     const decision = evaluate(req, state.rules, state, now);
     const tx = {
@@ -82,7 +146,10 @@
     return tx;
   }
 
-  function approve(id) {
+  function approve(id) { return change(() => approveNow(id)); }
+  function deny(id) { return change(() => denyNow(id)); }
+
+  function approveNow(id) {
     const tx = state.transactions.find(t => t.id === id);
     if (!tx || tx.status !== 'pending') return;
     const now = Date.now();
@@ -107,7 +174,7 @@
     flash(tx.id);
   }
 
-  function deny(id) {
+  function denyNow(id) {
     const tx = state.transactions.find(t => t.id === id);
     if (!tx || tx.status !== 'pending') return;
     tx.status = 'denied';
@@ -125,7 +192,7 @@
     let counts = { approved: 0, pending: 0, blocked: 0 };
     for (const r of requests) {
       await sleep(450);
-      const tx = submit(r, 'agent', { kind: 'scenario', label: label || 'Run once' });
+      const tx = await submit(r, 'agent', { kind: 'scenario', label: label || 'Run once' });
       counts[tx.status] = (counts[tx.status] || 0) + 1;
     }
     busy = false;
@@ -357,9 +424,11 @@
       if (!name || !(name in DEFAULT_RULES)) return;
       const v = Number(e.target.value);
       if (e.target.value === '' || !isFinite(v) || v < 0) return;
-      state.rules[name] = name === 'maxPerHour' ? Math.floor(v) : v;
-      save();
-      renderWallet();
+      change(() => {
+        state.rules[name] = name === 'maxPerHour' ? Math.floor(v) : v;
+        save();
+        renderWallet();
+      });
     });
     $('#rules-form').addEventListener('change', () => render());
     $('#rules-form').addEventListener('submit', (e) => e.preventDefault());
@@ -368,22 +437,25 @@
       const b = e.target.closest('[data-cat]');
       if (!b) return;
       const cat = b.dataset.cat;
-      const list = state.rules.allowedCategories;
-      state.rules.allowedCategories = list.includes(cat) ? list.filter(c => c !== cat) : list.concat(cat);
-      save();
-      render();
+      change(() => {
+        const list = state.rules.allowedCategories;
+        state.rules.allowedCategories = list.includes(cat) ? list.filter(c => c !== cat) : list.concat(cat);
+        save();
+        render();
+      });
     });
 
     const addBlocked = () => {
       const input = $('#blocked-input');
       const v = input.value.trim();
       if (!v) return;
-      if (!state.rules.blockedMerchants.some(m => m.toLowerCase() === v.toLowerCase())) {
+      change(() => {
+        if (state.rules.blockedMerchants.some(m => m.toLowerCase() === v.toLowerCase())) return;
         state.rules.blockedMerchants.push(v);
         save();
         render();
         toast(`Blocked ${v}`);
-      }
+      });
       input.value = '';
     };
     $('#blocked-add').addEventListener('click', addBlocked);
@@ -393,34 +465,44 @@
     $('#blocked-tags').addEventListener('click', (e) => {
       const b = e.target.closest('[data-unblock]');
       if (!b) return;
-      state.rules.blockedMerchants.splice(Number(b.dataset.unblock), 1);
-      save();
-      render();
+      const name = state.rules.blockedMerchants[Number(b.dataset.unblock)];
+      change(() => {
+        state.rules.blockedMerchants = state.rules.blockedMerchants.filter(m => m !== name);
+        save();
+        render();
+      });
     });
 
     $('#pause-toggle').addEventListener('change', (e) => {
-      state.rules.paused = e.target.checked;
-      save();
-      render();
-      toast(state.rules.paused ? 'Agent paused: all purchases will be blocked' : 'Agent resumed');
+      const paused = e.target.checked;
+      change(() => {
+        state.rules.paused = paused;
+        save();
+        render();
+        toast(paused ? 'Agent paused: all purchases will be blocked' : 'Agent resumed');
+      });
     });
 
     $('#add-funds-btn').addEventListener('click', () => {
-      state.balance = round(state.balance + TOP_UP);
-      save();
-      render();
-      toast(`Added ${money(TOP_UP)} demo credits`);
+      change(() => {
+        state.balance = round(state.balance + TOP_UP);
+        save();
+        render();
+        toast(`Added ${money(TOP_UP)} demo credits`);
+      });
     });
 
     $('#reset-btn').addEventListener('click', () => {
       if (busy) return;
       if (!confirm('Reset the demo? This clears all activity and restores default rules.')) return;
-      state = freshState();
-      expanded.clear();
-      filter = 'all';
-      save();
-      render();
-      toast('Demo reset');
+      change(() => {
+        state = freshState();
+        expanded.clear();
+        filter = 'all';
+        save();
+        render();
+        toast('Demo reset');
+      });
     });
 
     $$('.scenario').forEach(b => b.addEventListener('click', () => {
@@ -433,10 +515,10 @@
       f.hidden = !f.hidden;
       $('#custom-toggle').setAttribute('aria-expanded', String(!f.hidden));
     });
-    $('#custom-form').addEventListener('submit', (e) => {
+    $('#custom-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target.elements;
-      const tx = submit({
+      const tx = await submit({
         amount: Number(f.amount.value),
         merchant: f.merchant.value,
         category: f.category.value,
@@ -470,6 +552,14 @@
       const id = row.dataset.toggle;
       expanded.has(id) ? expanded.delete(id) : expanded.add(id);
       renderActivity();
+    });
+
+    // Another tab changed the same wallet: show its version straight away.
+    window.addEventListener('storage', (e) => {
+      if (e.key !== STORE_KEY) return;
+      if (!saving) return; // this tab's copy has purchases that couldn't be saved
+      state = readSaved() || state;
+      render();
     });
 
     // Keep "x ago" labels and hourly meters fresh.

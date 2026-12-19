@@ -20,6 +20,7 @@
   let available = false;
   let running = false;
   let stopRequested = false;
+  let inFlight = null; // lets Stop cancel the Claude call we're waiting for
   let currentTaskLabel = '';
   let runsLeft = null; // a number on the hosted demo, which caps AI runs per visitor
 
@@ -60,6 +61,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages }),
+      signal: inFlight.signal,
     });
     let data = {};
     try { data = await r.json(); } catch (e) { /* non-JSON error */ }
@@ -68,7 +70,7 @@
   }
 
   // ---------- tools ----------
-  function runTool(block) {
+  async function runTool(block) {
     const input = block.input || {};
     if (block.name === 'get_wallet_status') {
       return { content: JSON.stringify(W.status()) };
@@ -80,12 +82,13 @@
       if (!merchant || !CATEGORIES.includes(category) || !isFinite(amount)) {
         return { content: 'Invalid request: merchant, a listed category and a numeric amount are required.', is_error: true };
       }
-      const tx = W.submit({
+      const tx = await W.submit({
         merchant: merchant.slice(0, 80),
         category,
         amount,
         purpose: String(input.purpose || '').slice(0, 160),
-      }, 'ai', { kind: 'ai', label: currentTaskLabel });
+      }, 'ai', { kind: 'ai', label: currentTaskLabel }, () => stopRequested);
+      if (!tx) return null; // stopped while it waited its turn
       const outcome = {
         approved: `Approved. ${money(tx.amount)} spent at ${tx.merchant}.`,
         pending: `Pending: ${tx.reason}. Nothing is spent until the owner approves. Don't buy it again.`,
@@ -100,6 +103,7 @@
   async function run(task) {
     running = true;
     stopRequested = false;
+    inFlight = new AbortController();
     currentTaskLabel = shortLabel(task);
     W.setBusy(true);
     updateButtons();
@@ -117,6 +121,7 @@
         if (stopRequested) break;
         const thinkingEl = addEntry('pending-step', '<span class="spinner"></span> Claude is thinking…');
         const res = await step(messages);
+        if (stopRequested) break; // never act on a reply that arrives after Stop
         if (typeof res.runs_left === 'number') runsLeft = res.runs_left;
         thinkingEl.remove();
 
@@ -144,7 +149,9 @@
         const results = [];
         for (const block of res.content) {
           if (block.type !== 'tool_use') continue;
-          const out = runTool(block);
+          if (stopRequested) break; // one reply can ask for several purchases
+          const out = await runTool(block);
+          if (!out) break;
           renderToolResult(block, out);
           results.push({
             type: 'tool_result',
@@ -157,13 +164,13 @@
         messages.push({ role: 'user', content: results });
         setStatus('working', 'Thinking…');
       }
-      if (stopRequested) addEntry('note', 'Stopped by you.');
-      else if (!finished) addEntry('note', `Stopped after ${MAX_STEPS} steps.`);
+      if (!stopRequested && !finished) addEntry('note', `Stopped after ${MAX_STEPS} steps.`);
     } catch (e) {
-      log.querySelectorAll('.pending-step').forEach(el => el.remove());
-      addEntry('error', esc(e.message || String(e)));
+      if (!stopRequested) addEntry('error', esc(e.message || String(e))); // Stop cancels the call, which lands here
       if (runsLeft !== null) checkServer(); // a cap may have been reached
     } finally {
+      log.querySelectorAll('.pending-step').forEach(el => el.remove());
+      if (stopRequested) addEntry('note', 'Stopped by you. This run won’t buy anything else. Purchases already made or held stay as they are.');
       running = false;
       W.setBusy(false);
       setStatus('ready', readyText());
@@ -266,7 +273,8 @@
   });
   stopBtn.addEventListener('click', () => {
     stopRequested = true;
-    setStatus('working', 'Stopping after this step…');
+    if (inFlight) inFlight.abort();
+    setStatus('working', 'Stopping…');
   });
   $('#ai-examples').addEventListener('click', (e) => {
     const b = e.target.closest('[data-task]');
