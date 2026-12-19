@@ -8,7 +8,7 @@ AI agents can now book travel, buy software and order supplies. Today, giving on
 
 ![Claude books an Austin trip within the owner's rules: both purchases wait for approval](docs/images/overview.png)
 
-*Claude was asked to book travel to Austin. It checked the wallet, kept each purchase under the $200 limit by picking a cheaper hotel instead of splitting the stay, and left both bookings for the owner to approve.*
+*Claude was asked to book travel to Austin. It checked the wallet, kept each purchase under the $200 limit by picking a cheaper hotel instead of splitting the stay, and left both bookings for the owner to approve. One run, with an earlier wording of the example; results vary.*
 
 **This is a prototype with demonstration funds.** Nothing is really bought, nothing connects to a payment system, and it doesn't protect real money. See [Limits](#limits-of-this-prototype).
 
@@ -108,7 +108,7 @@ Everything here is free: a stand-in replaces Claude.
 
 The app tests need Microsoft Edge on Windows. The rules tests also open in a browser at http://localhost:5173/tests/policy.test.html.
 
-The evals of Claude's own behaviour have **not been completed**: they are billed, and none of the 75 planned runs has been done on the current version. What this page says about Claude's behaviour is what it's told to do, not a measured result. [Latest test results](docs/test-report.md).
+The evals of Claude's own behaviour have **not been completed**: they are billed, and none of the 75 planned runs has been done on the current version. Two trial runs on the version before were both safe; one finished its task. What this page says about Claude's behaviour is what it's told to do, not a measured result. [Latest test results](docs/test-report.md).
 
 ## Limits of this prototype
 

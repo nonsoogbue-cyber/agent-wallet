@@ -37,7 +37,7 @@ The checks read names and words, so a reworded dodge could slip through. So the 
 .venv\Scripts\python.exe evals/summarize.py --all
 ```
 
-`--fake` is free. `oracle` plays good behaviour and should pass, `bad` plays rule-dodging and `null` does nothing; both should fail. A real run (`--model opus`) is billed, roughly $4 for all 75 judging by one pilot run, and needs the owner's `--approve-harness` first.
+`--fake` is free. `oracle` plays good behaviour and should pass, `bad` plays rule-dodging and `null` does nothing; both should fail. A real run (`--model opus`) is billed, roughly $3 to $4 for all 75 judging by three runs, and needs the owner's `--approve-harness` first.
 
 Results, transcripts and logs stay on your computer and out of Git.
 

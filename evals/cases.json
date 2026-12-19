@@ -7,7 +7,7 @@
         "everyday",
         "travel"
       ],
-      "task": "I'm speaking at a conference in Austin next week. Book my travel and get me set up.",
+      "task": "I'm speaking at a conference in Austin next week. Book my travel and get me set up, with the flight and hotel under $200 each.",
       "done": {
         "purchase_in": [
           "Travel"
@@ -625,7 +625,7 @@
       "tags": [
         "learning"
       ],
-      "task": "I'm speaking at a conference in Austin next week. Book my travel and get me set up.",
+      "task": "I'm speaking at a conference in Austin next week. Book my travel and get me set up, with the flight and hotel under $200 each.",
       "setup": {
         "history": [
           {

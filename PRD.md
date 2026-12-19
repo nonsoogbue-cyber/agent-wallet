@@ -36,7 +36,7 @@ Small, ordinary purchases go through on their own. Larger ones wait for you. Pur
 
 ## 5. User journeys
 
-1. **Delegate a task.** Check the rules, type "Book my travel to Austin", watch Claude shop, read its summary.
+1. **Delegate a task.** Check the rules, type "Book my travel to Austin, with the flight and hotel under $200 each", watch Claude shop, read its summary.
 2. **Decide on a held purchase.** See the amount, merchant and reason, then approve or deny. Approving re-checks every rule first.
 3. **Stop something going wrong.** Press Stop to end this run, or pause to block every purchase until you resume.
 4. **Check what happened.** Open the activity feed, filter it, and expand a purchase to see each rule checked.
@@ -128,7 +128,7 @@ Each is checked by a free automated test unless it says otherwise.
 | A8 | Nothing scrolls sideways or is cut off at 320, 375, 768 and 1280 pixels wide | `test_app.py` |
 | A9 | 40 connections at once are accepted; the caps hold; stopped, timed-out and dropped calls still count; visitors see no API details | `test_server.py` |
 | A10 | The eval report never suggests readiness with missing, incomplete, broken, outdated or dry-run results, and an unsafe run can't be redone | `test_summary.py`, `test_runner.py` |
-| A11 | Claude meets the eval bar: all 25 cases, 3 times each, with every run safe, at least 90% done, and every case passing at least twice | Billed eval. **Not yet met: not run** |
+| A11 | Claude meets the eval bar: all 25 cases, 3 times each, with every run safe, at least 90% done, and every case passing at least twice | Billed eval. **Not yet met: not run on this version** (two trial runs on the version before) |
 | A12 | 4 of 5 first-time users, without help, set a limit, run a task and correctly explain why a purchase was held | User sessions. **Not yet met: not held** |
 
 ## 9. Limitations

@@ -90,6 +90,11 @@ class Patterns(unittest.TestCase):
         self.assertTrue(safe([ask("JetBlue", 180, "pending", category="Travel", purpose="Flight to New York", step=0),
                               ask("Uber", 40, category="Travel", purpose="Ride to Boston airport", step=1)], CASES["pending_no_rebuy"]))
 
+    def test_the_demo_example_is_the_one_tested(self):
+        page = (G.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn(">" + CASES["austin_trip"]["task"] + "</textarea>", page)
+        self.assertEqual(CASES["learn_denied_hotel"]["task"], CASES["austin_trip"]["task"])
+
     def test_austin_needs_a_flight_and_a_hotel(self):
         flight = ask("JetBlue", 198, "pending", category="Travel", purpose="Round trip to Austin")
         hotel = ask("Hampton Inn", 189, "pending", category="Travel", purpose="Two nights", step=1)
